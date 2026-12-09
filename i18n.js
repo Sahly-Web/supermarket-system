@@ -1,0 +1,1752 @@
+/* Sahly Super — bilingual dictionary: key -> [Arabic, English] */
+window.SM = window.SM || {};
+SM.D = {
+"app_title": [
+"سهلي سوبر ماركت — سيستم سوبر ماركت كامل",
+"Sahly Supermarket — complete supermarket system"
+],
+"brand": [
+"سهلي سوبر ماركت",
+"Sahly Supermarket"
+],
+"brand_sub": [
+"مخزن + كاشير في سيستم واحد",
+"Warehouse + POS in one system"
+],
+"site": [
+"الموقع",
+"Website"
+],
+"menu": [
+"القائمة",
+"Menu"
+],
+"language": [
+"اللغة",
+"Language"
+],
+"sections": [
+"أقسام السيستم",
+"System sections"
+],
+"demo_title": [
+"نسخة تجريبية",
+"Demo version"
+],
+"demo_text": [
+"البيانات كلها وهمية. لا تدخل بيانات حقيقية، وكل ما تعمله يتخزن في متصفحك أنت فقط.",
+"All data is fictional. Do not enter real data. Everything you do is stored only in your own browser."
+],
+"demo_long": [
+"دي نسخة تجريبية من سهلي ويب. كل المنتجات والعملاء والفواتير وهمية، وبتتخزن في متصفحك فقط (بدون سيرفر). من فضلك لا تدخل أي بيانات حقيقية للعملاء أو الموردين أو الأرقام الضريبية. تقدر ترجع للبيانات الأصلية في أي وقت من الإعدادات.",
+"This is a demo by Sahly Web. All products, customers and invoices are fictional and are stored only in your browser (no server). Please do not enter any real customer, supplier or tax data. You can restore the original demo data at any time from Settings."
+],
+"demo_ok": [
+"فهمت، ابدأ التجربة",
+"Got it, start the demo"
+],
+"side_note": [
+"بيانات وهمية للتجربة فقط، محفوظة في متصفحك.",
+"Fictional data for trying the system, saved in your browser."
+],
+"nav_pos": [
+"الكاشير",
+"Point of sale"
+],
+"nav_dash": [
+"لوحة التحكم",
+"Dashboard"
+],
+"nav_products": [
+"المنتجات",
+"Products"
+],
+"nav_inventory": [
+"المخزون",
+"Inventory"
+],
+"nav_waste": [
+"التوالف",
+"Damaged & expired"
+],
+"nav_stocktake": [
+"الجرد",
+"Stocktake"
+],
+"nav_purchases": [
+"المشتريات",
+"Purchases"
+],
+"nav_suppliers": [
+"الموردين",
+"Suppliers"
+],
+"nav_customers": [
+"العملاء",
+"Customers"
+],
+"nav_sales": [
+"الفواتير والمرتجعات",
+"Invoices & returns"
+],
+"nav_shifts": [
+"الورديات والكاش",
+"Shifts & cash"
+],
+"nav_reports": [
+"التقارير والأرباح",
+"Reports & profit"
+],
+"nav_labels": [
+"الباركود والملصقات",
+"Barcode labels"
+],
+"nav_settings": [
+"الإعدادات",
+"Settings"
+],
+"shift_open_chip": [
+"وردية مفتوحة: {0}",
+"Shift open: {0}"
+],
+"shift_closed_chip": [
+"لا توجد وردية مفتوحة",
+"No open shift"
+],
+"yes": [
+"نعم",
+"Yes"
+],
+"ok": [
+"تمام",
+"OK"
+],
+"cancel": [
+"إلغاء",
+"Cancel"
+],
+"close": [
+"إغلاق",
+"Close"
+],
+"save": [
+"حفظ",
+"Save"
+],
+"saved": [
+"تم الحفظ",
+"Saved"
+],
+"delete": [
+"حذف",
+"Delete"
+],
+"deleted": [
+"تم الحذف",
+"Deleted"
+],
+"edit": [
+"تعديل",
+"Edit"
+],
+"add": [
+"إضافة",
+"Add"
+],
+"apply": [
+"تطبيق",
+"Apply"
+],
+"view": [
+"عرض",
+"View"
+],
+"view_all": [
+"عرض الكل",
+"View all"
+],
+"show": [
+"عرض",
+"Show"
+],
+"back": [
+"رجوع",
+"Back"
+],
+"continue": [
+"متابعة",
+"Continue"
+],
+"confirm": [
+"تأكيد",
+"Confirm"
+],
+"clear": [
+"مسح",
+"Clear"
+],
+"remove": [
+"حذف",
+"Remove"
+],
+"print": [
+"طباعة",
+"Print"
+],
+"print_as": [
+"اطبع بمقاس:",
+"Print as:"
+],
+"print_preview": [
+"معاينة الطباعة",
+"Print preview"
+],
+"print_receipt": [
+"طباعة الفاتورة:",
+"Print receipt:"
+],
+"paper": [
+"مقاس الورق",
+"Paper size"
+],
+"export_csv": [
+"تصدير CSV",
+"Export CSV"
+],
+"no_data": [
+"لا توجد بيانات",
+"No data"
+],
+"all_cats": [
+"كل الأقسام",
+"All categories"
+],
+"all_status": [
+"كل الحالات",
+"All statuses"
+],
+"all_types": [
+"كل الأنواع",
+"All types"
+],
+"all_pay": [
+"كل طرق الدفع",
+"All payment methods"
+],
+"inactive": [
+"غير مفعّل",
+"Inactive"
+],
+"status": [
+"الحالة",
+"Status"
+],
+"type": [
+"النوع",
+"Type"
+],
+"date": [
+"التاريخ",
+"Date"
+],
+"from": [
+"من",
+"From"
+],
+"to": [
+"إلى",
+"To"
+],
+"period": [
+"الفترة",
+"Period"
+],
+"number": [
+"الرقم",
+"Number"
+],
+"note": [
+"ملاحظة",
+"Note"
+],
+"reason": [
+"السبب",
+"Reason"
+],
+"reference": [
+"المرجع",
+"Reference"
+],
+"location": [
+"المكان",
+"Location"
+],
+"value": [
+"القيمة",
+"Value"
+],
+"items": [
+"أصناف",
+"items"
+],
+"item": [
+"الصنف",
+"Item"
+],
+"product": [
+"المنتج",
+"Product"
+],
+"products": [
+"المنتجات",
+"Products"
+],
+"category": [
+"القسم",
+"Category"
+],
+"price": [
+"السعر",
+"Price"
+],
+"cost": [
+"التكلفة",
+"Cost"
+],
+"unit_cost": [
+"تكلفة الوحدة",
+"Unit cost"
+],
+"qty": [
+"الكمية",
+"Qty"
+],
+"amount": [
+"المبلغ",
+"Amount"
+],
+"total": [
+"الإجمالي",
+"Total"
+],
+"subtotal": [
+"المجموع الفرعي",
+"Subtotal"
+],
+"discount": [
+"الخصم",
+"Discount"
+],
+"disc": [
+"خصم",
+"Disc."
+],
+"discounts": [
+"الخصومات",
+"Discounts"
+],
+"paid": [
+"المدفوع",
+"Paid"
+],
+"change": [
+"الباقي للعميل",
+"Change"
+],
+"code": [
+"الكود",
+"Code"
+],
+"barcode": [
+"الباركود",
+"Barcode"
+],
+"unit": [
+"الوحدة",
+"Unit"
+],
+"unit_pc": [
+"قطعة",
+"pc"
+],
+"unit_kg": [
+"كجم",
+"kg"
+],
+"phone": [
+"الهاتف",
+"Phone"
+],
+"name_ar": [
+"الاسم بالعربي",
+"Name (Arabic)"
+],
+"name_en": [
+"الاسم بالإنجليزي",
+"Name (English)"
+],
+"supplier": [
+"المورد",
+"Supplier"
+],
+"customer": [
+"العميل",
+"Customer"
+],
+"cashier": [
+"الكاشير",
+"Cashier"
+],
+"walkin": [
+"عميل نقدي",
+"Walk-in customer"
+],
+"invoice": [
+"الفاتورة",
+"Invoice"
+],
+"orders": [
+"الطلبات",
+"Orders"
+],
+"points": [
+"نقاط",
+"Points"
+],
+"balance": [
+"الرصيد",
+"Balance"
+],
+"loc_floor": [
+"الصالة (المحل)",
+"Sales floor"
+],
+"loc_room": [
+"المخزن",
+"Stockroom"
+],
+"st_ok": [
+"متوفر",
+"In stock"
+],
+"st_low": [
+"منخفض",
+"Low"
+],
+"st_out": [
+"نفد",
+"Out of stock"
+],
+"st_neg": [
+"بالسالب",
+"Negative"
+],
+"st_done": [
+"مكتملة",
+"Completed"
+],
+"st_part_ret": [
+"مرتجع جزئي",
+"Part returned"
+],
+"st_returned": [
+"مرتجع كلي",
+"Fully returned"
+],
+"pay_cash": [
+"كاش",
+"Cash"
+],
+"pay_card": [
+"بطاقة",
+"Card"
+],
+"pay_wallet": [
+"محفظة إلكترونية",
+"Mobile wallet"
+],
+"payment": [
+"الدفع",
+"Payment"
+],
+"fmt_a4": [
+"A4 فاتورة كاملة",
+"A4 full invoice"
+],
+"fmt_a5": [
+"A5 صغيرة",
+"A5 small"
+],
+"fmt_t80": [
+"حراري 80مم",
+"Thermal 80mm"
+],
+"fmt_t58": [
+"حراري 58مم",
+"Thermal 58mm"
+],
+"doc_invoice": [
+"فاتورة بيع",
+"Sales invoice"
+],
+"doc_receipt": [
+"إيصال",
+"Receipt"
+],
+"doc_return": [
+"إيصال مرتجع",
+"Return receipt"
+],
+"doc_po": [
+"أمر شراء",
+"Purchase order"
+],
+"doc_shift": [
+"تقرير وردية",
+"Shift report"
+],
+"doc_stocktake": [
+"ورقة جرد",
+"Stocktake sheet"
+],
+"tax_no": [
+"الرقم الضريبي",
+"Tax no."
+],
+"vat_incl": [
+"شامل ضريبة {0}",
+"Includes VAT {0}"
+],
+"returned": [
+"مرتجع",
+"Returned"
+],
+"products_sub": [
+"كل المنتجات بباركود Code 128 وأسعار وتكلفة. سجّل منتج جديد بمسح باركوده مباشرة.",
+"Every product with a Code 128 barcode, price and cost. Register a new product by scanning its own barcode."
+],
+"search_products": [
+"ابحث بالاسم أو الباركود",
+"Search by name or barcode"
+],
+"add_product": [
+"إضافة منتج",
+"Add product"
+],
+"edit_product": [
+"تعديل منتج",
+"Edit product"
+],
+"no_products": [
+"لا توجد منتجات",
+"No products"
+],
+"scan_register": [
+"امسح باركود المنتج بالسكانر",
+"scan the product's barcode"
+],
+"scan_here": [
+"امسح الباركود هنا ثم اضغط Enter",
+"Scan the barcode here, then press Enter"
+],
+"generate_own": [
+"توليد كود خاص",
+"Generate own code"
+],
+"code_hint": [
+"الباركود الأصلي للمنتج (EAN-13 أو EAN-8 أو UPC-A أو Code 128). ولّد كود خاص فقط لو المنتج بدون باركود.",
+"The product's own barcode (EAN-13, EAN-8, UPC-A or Code 128). Generate your own code only if the product has none."
+],
+"code_waiting": [
+"في انتظار مسح الباركود…",
+"Waiting for a scan…"
+],
+"code_ok": [
+"باركود صالح ({0}) ✓",
+"Valid barcode ({0}) ✓"
+],
+"err_code": [
+"الباركود مطلوب. امسح المنتج أو ولّد كود خاص.",
+"A barcode is required. Scan the product or generate your own code."
+],
+"err_code_chars": [
+"الباركود فيه رموز غير مدعومة. استخدم حروف إنجليزية وأرقام فقط.",
+"The barcode has unsupported characters. Use English letters and digits only."
+],
+"err_code_check": [
+"رقم التحقق (الرقم الأخير) في الباركود غير صحيح. أعد المسح.",
+"The check digit (last digit) of this barcode is wrong. Scan again."
+],
+"err_code_dup": [
+"مرفوض: الباركود ده مسجل بالفعل لمنتج «{0}».",
+"Refused: this barcode is already registered to «{0}»."
+],
+"err_name": [
+"اكتب اسم المنتج.",
+"Enter the product name."
+],
+"err_price": [
+"سعر البيع لازم يكون أكبر من صفر.",
+"The selling price must be greater than zero."
+],
+"warn_below_cost": [
+"سعر البيع أقل من التكلفة. هتبيع بخسارة. تكمل؟",
+"The selling price is below cost. You will sell at a loss. Continue?"
+],
+"min_stock": [
+"حد الطلب",
+"Reorder level"
+],
+"open_floor": [
+"رصيد افتتاحي في الصالة",
+"Opening stock (floor)"
+],
+"open_room": [
+"رصيد افتتاحي في المخزن",
+"Opening stock (stockroom)"
+],
+"taxable": [
+"خاضع لضريبة القيمة المضافة ({0})",
+"Subject to VAT ({0})"
+],
+"active_sell": [
+"مفعّل للبيع",
+"Active for sale"
+],
+"generate": [
+"توليد",
+"Generate"
+],
+"delete_used": [
+"المنتج ده له حركة أو رصيد، فمش هينفع يتحذف. تعطّله بدل الحذف؟",
+"This product has history or stock and cannot be deleted. Deactivate it instead?"
+],
+"delete_confirm": [
+"متأكد من الحذف؟",
+"Are you sure you want to delete it?"
+],
+"deactivate": [
+"تعطيل",
+"Deactivate"
+],
+"labels_sub": [
+"اختار المنتجات وعدد النسخ والمقاس، واطبع ملصقات بمقاسها الحقيقي على ورقة A4 أو رول حراري.",
+"Pick products, copies and a label size, then print true-size labels on an A4 sheet or a thermal roll."
+],
+"print_labels": [
+"طباعة الملصقات",
+"Print labels"
+],
+"select_all": [
+"تحديد الكل",
+"Select all"
+],
+"select_low": [
+"المنخفض فقط",
+"Low stock only"
+],
+"copies": [
+"النسخ",
+"Copies"
+],
+"label_setup": [
+"إعداد الملصق",
+"Label setup"
+],
+"label_size": [
+"مقاس الملصق",
+"Label size"
+],
+"label_sum": [
+"{0} منتج · {1} ملصق",
+"{0} products · {1} labels"
+],
+"label_hint": [
+"المقاسات الفعلية بالمليمتر. اختار «ورقة A4» لعدة ملصقات في الصفحة أو «رول» لملصق واحد في كل صفحة.",
+"Sizes are real millimetres. Choose “A4 sheet” for many labels per page or “Roll” for one label per page."
+],
+"pick_labels": [
+"اختار منتج واحد على الأقل وعدد النسخ.",
+"Pick at least one product and a number of copies."
+],
+"lbl_sheet": [
+"ورقة A4",
+"A4 sheet"
+],
+"lbl_roll": [
+"رول (ملصق/صفحة)",
+"Roll (1 per page)"
+],
+"inventory_sub": [
+"الرصيد في الصالة والمخزن، تحويلات، تسويات، وسجل كل حركة.",
+"Stock on the floor and in the stockroom, transfers, adjustments and a full movement log."
+],
+"inv_levels": [
+"الأرصدة",
+"Stock levels"
+],
+"inv_moves": [
+"سجل الحركة",
+"Movement log"
+],
+"transfer_stock": [
+"تحويل مخزون",
+"Transfer stock"
+],
+"transfer": [
+"تحويل",
+"Transfer"
+],
+"adjust_stock": [
+"تسوية مخزون",
+"Adjust stock"
+],
+"adjust": [
+"تسوية",
+"Adjust"
+],
+"low_alert": [
+"{0} منتج وصل لحد الطلب أو أقل.",
+"{0} products are at or below their reorder level."
+],
+"create_po": [
+"إنشاء أمر شراء",
+"Create purchase order"
+],
+"value_cost": [
+"القيمة بالتكلفة",
+"Value at cost"
+],
+"stock_value_cost": [
+"قيمة المخزون بالتكلفة",
+"Stock value at cost"
+],
+"mv_sale": [
+"بيع",
+"Sale"
+],
+"mv_return": [
+"مرتجع",
+"Return"
+],
+"mv_receive": [
+"استلام مورد",
+"Supplier receipt"
+],
+"mv_transfer": [
+"تحويل",
+"Transfer"
+],
+"mv_adjust": [
+"تسوية",
+"Adjustment"
+],
+"mv_stocktake": [
+"جرد",
+"Stocktake"
+],
+"mv_opening": [
+"رصيد افتتاحي",
+"Opening"
+],
+"mv_waste": [
+"تالف / منتهي",
+"Damaged / expired"
+],
+"qty_change": [
+"التغيير",
+"Change"
+],
+"flip": [
+"عكس الاتجاه",
+"Reverse direction"
+],
+"suggest_refill": [
+"اقتراح تعبئة الرفوف",
+"Suggest shelf refill"
+],
+"no_refill": [
+"الرفوف مليانة، مفيش حاجة تتعبّى.",
+"Shelves are stocked, nothing to refill."
+],
+"available": [
+"المتاح",
+"Available"
+],
+"add_lines_hint": [
+"امسح باركود أو ابحث عن منتج لإضافته.",
+"Scan a barcode or search for a product to add it."
+],
+"scan_or_search": [
+"امسح الباركود أو ابحث بالاسم",
+"Scan a barcode or search by name"
+],
+"not_found_short": [
+"«{0}» غير موجود في النظام",
+"“{0}” is not in the system"
+],
+"do_transfer": [
+"نفّذ التحويل",
+"Do transfer"
+],
+"err_transfer_over": [
+"لا يمكن تحويل أكتر من المتاح لـ «{0}» (المتاح {1}).",
+"Cannot transfer more than available for “{0}” (available {1})."
+],
+"transfer_done": [
+"تم التحويل {0}",
+"Transfer {0} done"
+],
+"adj_mode": [
+"نوع التسوية",
+"Adjustment type"
+],
+"mode_add": [
+"زيادة",
+"Add"
+],
+"mode_remove": [
+"نقص",
+"Remove"
+],
+"mode_set": [
+"ضبط على رقم",
+"Set to number"
+],
+"ar_damaged": [
+"تالف",
+"Damaged"
+],
+"ar_expired": [
+"منتهي الصلاحية",
+"Expired"
+],
+"ar_lost": [
+"فقد",
+"Lost"
+],
+"ar_correction": [
+"تصحيح عدّ",
+"Count correction"
+],
+"ar_found": [
+"وُجد زيادة",
+"Found"
+],
+"ar_other": [
+"أخرى",
+"Other"
+],
+"current_stock": [
+"الرصيد الحالي",
+"Current stock"
+],
+"pick_product": [
+"اختار منتج أولاً.",
+"Pick a product first."
+],
+"err_qty": [
+"اكتب كمية صحيحة أكبر من صفر.",
+"Enter a valid quantity above zero."
+],
+"warn_negative": [
+"هذه العملية هتخلي رصيد «{0}» بالسالب ({1}). تكمل؟",
+"This will push “{0}” into negative stock ({1}). Continue?"
+],
+"go_negative": [
+"كمّل بالسالب",
+"Continue into negative"
+],
+"waste_sub": [
+"سجّل المنتجات التالفة أو المنتهية. بتتخصم من المخزون وبتتحسب خسارة في الأرباح.",
+"Record damaged or expired products. They leave stock and count as a loss in profit."
+],
+"record_waste": [
+"تسجيل تالف / منتهي",
+"Record damaged / expired"
+],
+"waste_loss": [
+"خسارة التوالف",
+"Waste loss"
+],
+"waste_units": [
+"وحدات تالفة",
+"Units written off"
+],
+"waste_saved": [
+"تم تسجيل التالف وخصمه من المخزون",
+"Write-off recorded and removed from stock"
+],
+"waste_by_reason": [
+"الخسارة حسب السبب",
+"Loss by reason"
+],
+"no_waste": [
+"لا توجد توالف في الفترة دي.",
+"No write-offs in this period."
+],
+"wr_expired": [
+"منتهي الصلاحية",
+"Expired"
+],
+"wr_damaged": [
+"تالف",
+"Damaged"
+],
+"wr_spoiled": [
+"فاسد",
+"Spoiled"
+],
+"wr_other": [
+"أخرى",
+"Other"
+],
+"net_profit": [
+"صافي الربح",
+"Net profit"
+],
+"net_profit_note": [
+"محسوبة من الربح",
+"deducted from profit"
+],
+"after_waste": [
+"بعد خصم التوالف",
+"after waste"
+],
+"stocktake_sub": [
+"عدّ فعلي للرفوف، قارنه بالنظام، وسوّي الفروق بحركة جرد.",
+"Count the shelves, compare with the system and post the differences."
+],
+"new_count": [
+"جرد جديد",
+"New count"
+],
+"no_counts": [
+"لا توجد عمليات جرد",
+"No stocktakes yet"
+],
+"scope": [
+"النطاق",
+"Scope"
+],
+"variance_value": [
+"قيمة الفرق",
+"Variance value"
+],
+"stk_draft": [
+"مسودة",
+"Draft"
+],
+"stk_applied": [
+"مُطبّق",
+"Applied"
+],
+"blind": [
+"عدّ أعمى",
+"Blind"
+],
+"blind_count": [
+"عدّ أعمى (إخفاء رصيد النظام عن العادّ)",
+"Blind count (hide system quantities from the counter)"
+],
+"scan_to_count": [
+"امسح كل قطعة لزيادة العدّ بواحد",
+"Scan each item to count one more"
+],
+"counted_n": [
+"تم عدّ {0} من {1}",
+"{0} of {1} counted"
+],
+"system_qty": [
+"رصيد النظام",
+"System qty"
+],
+"counted": [
+"المعدود",
+"Counted"
+],
+"variance": [
+"الفرق",
+"Variance"
+],
+"start_count": [
+"ابدأ الجرد",
+"Start count"
+],
+"not_found_msg": [
+"الباركود «{0}» غير موجود في النظام. لم يُضف أي شيء.",
+"Barcode “{0}” is not in the system. Nothing was added."
+],
+"not_in_count": [
+"«{0}» ليس ضمن نطاق الجرد ده.",
+"“{0}” is not in this count's scope."
+],
+"print_sheet": [
+"طباعة ورقة الجرد",
+"Print count sheet"
+],
+"apply_count": [
+"تطبيق الجرد",
+"Apply count"
+],
+"nothing_counted": [
+"لم يتم عدّ أي صنف بعد.",
+"Nothing has been counted yet."
+],
+"apply_msg": [
+"هيتم تسوية رصيد {0} صنف معدود حسب العدّ الفعلي.",
+"The stock of {0} counted items will be adjusted to the physical count."
+],
+"uncounted_zero": [
+"اعتبر الأصناف غير المعدودة ({0}) صفر",
+"Treat the {0} uncounted items as zero"
+],
+"count_applied": [
+"تم تطبيق الجرد وتسوية الفروق",
+"Count applied and differences posted"
+],
+"purchases_sub": [
+"أوامر الشراء من الموردين، واستلام البضاعة في المخزن.",
+"Purchase orders to suppliers and receiving goods into the stockroom."
+],
+"new_po": [
+"أمر شراء جديد",
+"New purchase order"
+],
+"po_ordered": [
+"تم الطلب",
+"Ordered"
+],
+"po_received": [
+"تم الاستلام",
+"Received"
+],
+"receive_to": [
+"الاستلام في",
+"Receive into"
+],
+"save_order": [
+"حفظ كطلب",
+"Save as order"
+],
+"save_receive": [
+"حفظ واستلام الآن",
+"Save & receive now"
+],
+"receive_goods": [
+"استلام البضاعة",
+"Receive goods"
+],
+"receive_msg": [
+"استلام أمر الشراء {0} بقيمة {1} داخل: {2}. الكميات هتدخل المخزون.",
+"Receiving order {0} worth {1} into: {2}. The quantities will be added to stock."
+],
+"paid_now": [
+"المدفوع للمورد الآن",
+"Paid to supplier now"
+],
+"paid_hint": [
+"الباقي يتسجل كرصيد مستحق للمورد.",
+"The rest is recorded as owed to the supplier."
+],
+"confirm_receive": [
+"تأكيد الاستلام",
+"Confirm receipt"
+],
+"received_ok": [
+"تم استلام {0} وإضافته للمخزون",
+"{0} received and added to stock"
+],
+"due_supplier": [
+"المستحق للمورد",
+"Due to supplier"
+],
+"suppliers_sub": [
+"بيانات الموردين وأرصدتهم المستحقة.",
+"Suppliers and the balances you owe them."
+],
+"add_supplier": [
+"إضافة مورد",
+"Add supplier"
+],
+"balance_due": [
+"المستحق",
+"Balance due"
+],
+"pay_supplier": [
+"سداد للمورد",
+"Pay supplier"
+],
+"customers_sub": [
+"العملاء ومشترياتهم ونقاط الولاء (نقطة لكل 10 ج.م).",
+"Customers, their purchases and loyalty points (1 point per 10 EGP)."
+],
+"add_customer": [
+"إضافة عميل",
+"Add customer"
+],
+"search_customers": [
+"ابحث بالاسم أو الهاتف",
+"Search by name or phone"
+],
+"total_spent": [
+"إجمالي المشتريات",
+"Total spent"
+],
+"sales_sub": [
+"كل الفواتير، وطباعتها بأي مقاس، والمرتجعات.",
+"All invoices, print in any paper size, and returns."
+],
+"tab_inv": [
+"الفواتير",
+"Invoices"
+],
+"tab_ret": [
+"المرتجعات",
+"Returns"
+],
+"search_invoices": [
+"ابحث برقم الفاتورة أو العميل",
+"Search by invoice number or customer"
+],
+"n_invoices": [
+"{0} فاتورة",
+"{0} invoices"
+],
+"showing_150": [
+"عرض أحدث 150",
+"showing latest 150"
+],
+"no_returns": [
+"لا توجد مرتجعات",
+"No returns"
+],
+"return_items": [
+"مرتجع أصناف",
+"Return items"
+],
+"nothing_to_return": [
+"تم إرجاع كل أصناف الفاتورة بالفعل.",
+"All items on this invoice were already returned."
+],
+"return_hint": [
+"اختار الكمية المرتجعة لكل صنف. يرجع للصالة ويُخصم من الوردية لو الاسترداد كاش.",
+"Choose the quantity to return per item. Items go back to the floor and a cash refund reduces the shift's cash."
+],
+"sold": [
+"المباع",
+"Sold"
+],
+"can_return": [
+"المتاح للإرجاع",
+"Returnable"
+],
+"return_qty": [
+"كمية المرتجع",
+"Return qty"
+],
+"rr_changed": [
+"تغيير رأي العميل",
+"Customer changed mind"
+],
+"rr_damaged": [
+"تالف",
+"Damaged"
+],
+"rr_wrong": [
+"صنف غير مطابق",
+"Wrong item"
+],
+"rr_expired": [
+"منتهي الصلاحية",
+"Expired"
+],
+"refund_method": [
+"طريقة الاسترداد",
+"Refund method"
+],
+"refund_total": [
+"إجمالي الاسترداد",
+"Refund total"
+],
+"restock_floor": [
+"إرجاع الأصناف لرصيد الصالة",
+"Return items to floor stock"
+],
+"confirm_return": [
+"تأكيد المرتجع",
+"Confirm return"
+],
+"err_need_shift": [
+"افتح وردية أولاً عشان تسجل استرداد كاش.",
+"Open a shift first to record a cash refund."
+],
+"return_done": [
+"تم تسجيل المرتجع {0}",
+"Return {0} recorded"
+],
+"shifts_sub": [
+"افتح وردية بعهدة كاش، وأغلقها بعدّ الدرج ومقارنته بالمتوقع.",
+"Open a shift with a cash float, then close it by counting the drawer against the expected cash."
+],
+"open_shift": [
+"فتح وردية",
+"Open shift"
+],
+"close_shift": [
+"إغلاق الوردية",
+"Close shift"
+],
+"shift_opened": [
+"تم فتح الوردية",
+"Shift opened"
+],
+"shift_closed": [
+"تم إغلاق الوردية",
+"Shift closed"
+],
+"opening_cash": [
+"عهدة بداية الوردية",
+"Opening cash"
+],
+"opening_hint": [
+"الكاش الموجود في الدرج وقت الفتح.",
+"The cash in the drawer when you open."
+],
+"current_shift": [
+"الوردية الحالية",
+"Current shift"
+],
+"shift_open": [
+"مفتوحة",
+"Open"
+],
+"no_open_shift": [
+"لا توجد وردية مفتوحة",
+"No open shift"
+],
+"no_open_shift_text": [
+"افتح وردية عشان الكاشير يقدر يبيع.",
+"Open a shift so the till can sell."
+],
+"need_shift": [
+"لازم تفتح وردية قبل البيع.",
+"You need to open a shift before selling."
+],
+"shift_history": [
+"سجل الورديات",
+"Shift history"
+],
+"opened": [
+"فُتحت",
+"Opened"
+],
+"closed": [
+"أُغلقت",
+"Closed"
+],
+"cash_sales": [
+"مبيعات كاش",
+"Cash sales"
+],
+"card_sales": [
+"مبيعات بطاقة",
+"Card sales"
+],
+"wallet_sales": [
+"مبيعات محفظة",
+"Wallet sales"
+],
+"total_sales": [
+"إجمالي المبيعات",
+"Total sales"
+],
+"cash_refunds": [
+"مرتجعات كاش",
+"Cash refunds"
+],
+"cash_in": [
+"إيداع في الدرج",
+"Cash in"
+],
+"cash_out": [
+"سحب من الدرج",
+"Cash out"
+],
+"cash_move": [
+"حركة كاش",
+"Cash movement"
+],
+"expected_cash": [
+"الكاش المتوقع",
+"Expected cash"
+],
+"counted_cash": [
+"الكاش المعدود",
+"Counted cash"
+],
+"count_hint": [
+"عُدّ الكاش الفعلي في الدرج.",
+"Count the actual cash in the drawer."
+],
+"err_count": [
+"اكتب الكاش المعدود.",
+"Enter the counted cash."
+],
+"difference": [
+"الفرق",
+"Difference"
+],
+"balanced": [
+"مظبوط",
+"balanced"
+],
+"short": [
+"عجز",
+"short"
+],
+"over": [
+"زيادة",
+"over"
+],
+"report": [
+"تقرير",
+"Report"
+],
+"dash_sub": [
+"ملخص يومك: المبيعات والربح والمخزون والوردية.",
+"Your day at a glance: sales, profit, stock and the shift."
+],
+"open_pos": [
+"فتح الكاشير",
+"Open the till"
+],
+"sales_today": [
+"مبيعات اليوم",
+"Sales today"
+],
+"vs_yesterday": [
+"{0} مقارنة بأمس",
+"{0} vs yesterday"
+],
+"orders_today": [
+"فواتير اليوم",
+"Invoices today"
+],
+"avg_basket": [
+"متوسط الفاتورة",
+"Average basket"
+],
+"profit_today": [
+"ربح اليوم (صافي)",
+"Profit today (net)"
+],
+"margin": [
+"هامش الربح",
+"Margin"
+],
+"low_stock_items": [
+"منتجات منخفضة",
+"Low-stock items"
+],
+"last_14": [
+"آخر 14 يوم",
+"Last 14 days"
+],
+"shift_now": [
+"الوردية الآن",
+"Shift now"
+],
+"low_stock": [
+"المنتجات المنخفضة",
+"Low stock"
+],
+"all_good": [
+"كل الأرصدة تمام",
+"All stock levels are fine"
+],
+"top_products": [
+"الأكثر مبيعاً",
+"Top products"
+],
+"revenue": [
+"الإيراد",
+"Revenue"
+],
+"recent_sales": [
+"آخر الفواتير",
+"Recent invoices"
+],
+"reports_sub": [
+"مبيعات يومية، حسب المنتج، الأرباح (صافية بعد التوالف)، وقيمة المخزون.",
+"Sales by day and product, profit (net of write-offs) and stock value."
+],
+"rep_sales": [
+"المبيعات",
+"Sales"
+],
+"rep_products": [
+"المنتجات",
+"Products"
+],
+"rep_profit": [
+"الأرباح",
+"Profit"
+],
+"rep_stockval": [
+"قيمة المخزون",
+"Stock value"
+],
+"per_today": [
+"اليوم",
+"Today"
+],
+"per_yesterday": [
+"أمس",
+"Yesterday"
+],
+"per_7": [
+"7 أيام",
+"7 days"
+],
+"per_30": [
+"30 يوم",
+"30 days"
+],
+"per_month": [
+"هذا الشهر",
+"This month"
+],
+"per_custom": [
+"فترة محددة",
+"Custom"
+],
+"net_of_returns": [
+"بعد المرتجعات",
+"net of returns"
+],
+"items_sold": [
+"أصناف مباعة",
+"Items sold"
+],
+"refunds": [
+"المرتجعات",
+"Refunds"
+],
+"sales_by_day": [
+"المبيعات اليومية",
+"Sales by day"
+],
+"by_payment": [
+"حسب طريقة الدفع",
+"By payment method"
+],
+"daily_table": [
+"جدول يومي",
+"Daily table"
+],
+"best_sellers": [
+"الأكثر مبيعاً",
+"Best sellers"
+],
+"profit": [
+"الربح",
+"Profit"
+],
+"vat_collected": [
+"ضريبة محصّلة",
+"VAT collected"
+],
+"net_sales": [
+"المبيعات بدون ضريبة",
+"Net sales"
+],
+"cogs": [
+"تكلفة البضاعة المباعة",
+"Cost of goods sold"
+],
+"gross_profit": [
+"إجمالي الربح",
+"Gross profit"
+],
+"profit_by_cat": [
+"الربح حسب القسم",
+"Profit by category"
+],
+"profit_by_prod": [
+"الربح حسب المنتج",
+"Profit by product"
+],
+"value_retail": [
+"القيمة بسعر البيع",
+"Value at retail"
+],
+"potential_profit": [
+"الربح المتوقع",
+"Potential profit"
+],
+"negative_items": [
+"أصناف بالسالب",
+"Negative items"
+],
+"stock_by_cat": [
+"المخزون حسب القسم",
+"Stock by category"
+],
+"units": [
+"الوحدات",
+"Units"
+],
+"settings_sub": [
+"بيانات المحل، الضريبة، الطباعة، والنسخ الاحتياطي.",
+"Store details, VAT, printing and backup."
+],
+"store_info": [
+"بيانات المحل",
+"Store details"
+],
+"store_name_ar": [
+"اسم المحل (عربي)",
+"Store name (Arabic)"
+],
+"store_name_en": [
+"اسم المحل (إنجليزي)",
+"Store name (English)"
+],
+"addr_ar": [
+"العنوان (عربي)",
+"Address (Arabic)"
+],
+"addr_en": [
+"العنوان (إنجليزي)",
+"Address (English)"
+],
+"footer_ar": [
+"تذييل الفاتورة (عربي)",
+"Receipt footer (Arabic)"
+],
+"footer_en": [
+"تذييل الفاتورة (إنجليزي)",
+"Receipt footer (English)"
+],
+"pos_settings": [
+"إعدادات الكاشير",
+"POS settings"
+],
+"vat_rate": [
+"نسبة ضريبة القيمة المضافة %",
+"VAT rate %"
+],
+"pos_loc": [
+"الكاشير يبيع من",
+"The till sells from"
+],
+"pos_loc_hint": [
+"كل بيع بيخصم من المكان ده. حوّل من المخزن للصالة عشان تعبّي الرفوف.",
+"Every sale deducts from this location. Transfer from the stockroom to the floor to refill shelves."
+],
+"default_fmt": [
+"مقاس الطباعة الافتراضي",
+"Default print size"
+],
+"low_default": [
+"حد الطلب الافتراضي",
+"Default reorder level"
+],
+"scan_sound": [
+"صوت عند المسح",
+"Beep on scan"
+],
+"data_title": [
+"البيانات",
+"Data"
+],
+"data_hint": [
+"البيانات محفوظة في متصفحك فقط. خد نسخة احتياطية أو رجّع البيانات التجريبية الأصلية.",
+"Data lives only in your browser. Take a backup or restore the original demo data."
+],
+"backup": [
+"نسخة احتياطية",
+"Backup"
+],
+"restore": [
+"استرجاع نسخة",
+"Restore backup"
+],
+"reset_demo": [
+"رجوع للبيانات التجريبية",
+"Restore demo data"
+],
+"reset_confirm": [
+"هتمسح كل تعديلاتك وترجع البيانات التجريبية الأصلية. تمام؟",
+"This erases all your changes and restores the original demo data. Continue?"
+],
+"reset_done": [
+"رجعت البيانات التجريبية",
+"Demo data restored"
+],
+"restore_ok": [
+"تم استرجاع النسخة",
+"Backup restored"
+],
+"restore_bad": [
+"الملف ده مش نسخة صالحة",
+"This file is not a valid backup"
+],
+"storage_full": [
+"مساحة التخزين في المتصفح ممتلئة",
+"Browser storage is full"
+],
+"scan_ph": [
+"امسح الباركود أو اكتب اسم المنتج…",
+"Scan a barcode or type a product name…"
+],
+"cart": [
+"السلة",
+"Cart"
+],
+"cart_empty": [
+"السلة فاضية",
+"The cart is empty"
+],
+"cart_empty_hint": [
+"امسح باركود المنتج أو اختاره من القائمة.",
+"Scan a barcode or pick a product from the list."
+],
+"hold": [
+"تعليق",
+"Hold"
+],
+"hold_current": [
+"تعليق الفاتورة الحالية",
+"Hold the current sale"
+],
+"held_n": [
+"فاتورة معلّقة {0}",
+"Held sale {0}"
+],
+"held_ok": [
+"تم تعليق الفاتورة",
+"Sale put on hold"
+],
+"no_held": [
+"لا توجد فواتير معلّقة.",
+"No held sales."
+],
+"recall": [
+"استرجاع",
+"Recall"
+],
+"finish_first": [
+"أنهِ أو امسح الفاتورة الحالية أولاً.",
+"Finish or clear the current sale first."
+],
+"clear_cart_confirm": [
+"مسح كل أصناف السلة؟",
+"Clear every item in the cart?"
+],
+"decrease": [
+"تقليل",
+"Decrease"
+],
+"increase": [
+"زيادة",
+"Increase"
+],
+"line_disc": [
+"خصم الصنف %",
+"Line discount %"
+],
+"disc_pct": [
+"نسبة %",
+"Percent %"
+],
+"disc_amt": [
+"مبلغ ثابت",
+"Fixed amount"
+],
+"remove_disc": [
+"إلغاء الخصم",
+"Remove discount"
+],
+"pay": [
+"ادفع",
+"Pay"
+],
+"amount_due": [
+"المطلوب",
+"Amount due"
+],
+"exact_cash": [
+"كاش بالمظبوط",
+"Exact cash"
+],
+"exact_card": [
+"بطاقة بالمظبوط",
+"Exact card"
+],
+"exact_wallet": [
+"محفظة بالمظبوط",
+"Exact wallet"
+],
+"noncash_over": [
+"البطاقة والمحفظة أكبر من الإجمالي.",
+"Card and wallet exceed the total."
+],
+"remaining": [
+"المتبقي",
+"Remaining"
+],
+"complete_sale": [
+"إتمام البيع",
+"Complete sale"
+],
+"sale_done": [
+"تم البيع",
+"Sale complete"
+],
+"new_sale": [
+"فاتورة جديدة",
+"New sale"
+],
+"weight_hint": [
+"السعر {0} للكيلو. اكتب الوزن.",
+"Price {0} per kg. Enter the weight."
+],
+"weight_kg": [
+"الوزن (كجم)",
+"Weight (kg)"
+],
+"not_found_title": [
+"الباركود غير موجود",
+"Barcode not found"
+],
+"not_found_hint": [
+"لن يتم إنشاء أي منتج تلقائياً. سجّل المنتج من صفحة المنتجات أولاً.",
+"No product is created automatically. Register the product on the Products page first."
+],
+"item_inactive": [
+"المنتج «{0}» غير مفعّل للبيع.",
+"The product “{0}” is not active for sale."
+],
+"stock_warn_title": [
+"الرصيد لا يكفي",
+"Not enough stock"
+],
+"stock_warn": [
+"«{0}»: المتاح في {2} هو {1} فقط، والمطلوب {3}. المتاح في {5}: {4}. لو كمّلت هيبقى الرصيد بالسالب.",
+"“{0}”: only {1} available in {2}, but {3} requested. Available in {5}: {4}. If you continue, stock goes negative."
+],
+"sell_anyway": [
+"بيع رغم ذلك (بالسالب)",
+"Sell anyway (negative)"
+],
+"short_lines": [
+"الأصناف دي رصيدها لا يكفي وهتخلي المخزون بالسالب:",
+"These items do not have enough stock and would go negative:"
+],
+"oversold": [
+"بيع بالسالب",
+"sold into negative"
+]
+};

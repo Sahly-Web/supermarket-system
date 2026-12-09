@@ -1,0 +1,347 @@
+/* Sahly Super — core: language, formatting, store, barcode, stock, sale maths, seed data */
+(function (W) {
+  'use strict';
+  var SM = W.SM = W.SM || {};
+  var LS_DB = 'sahly-super-v1', LS_LANG = 'sahly-super-lang';
+
+  /* ---------- language ---------- */
+  var lang = 'ar';
+  try { lang = localStorage.getItem(LS_LANG) || ((navigator.language || '').slice(0, 2) === 'en' ? 'en' : 'ar'); } catch (e) {}
+  if (lang !== 'ar' && lang !== 'en') lang = 'ar';
+  var override = null;
+  SM.lang = function () { return override || lang; };
+  SM.setLang = function (l) { lang = l; try { localStorage.setItem(LS_LANG, l); } catch (e) {} };
+  SM.withLang = function (l, fn) { var o = override; override = l; try { return fn(); } finally { override = o; } };
+  SM.isAr = function () { return SM.lang() === 'ar'; };
+  SM.t = function (k) {
+    var e = SM.D[k], s;
+    if (!e) { if (W.console) console.warn('missing i18n key', k); return k; }
+    s = e[SM.isAr() ? 0 : 1];
+    for (var i = 1; i < arguments.length; i++) s = s.split('{' + (i - 1) + '}').join(arguments[i]);
+    return s;
+  };
+  /* pick text from [ar,en] pair or plain string */
+  SM.L = function (x) { return Array.isArray(x) ? x[SM.isAr() ? 0 : 1] : (x == null ? '' : x); };
+
+  /* ---------- formatting ---------- */
+  var nfCache = {};
+  function nf(dec, group) {
+    var k = SM.lang() + dec + group;
+    if (!nfCache[k]) nfCache[k] = new Intl.NumberFormat(SM.isAr() ? 'ar-EG' : 'en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: group !== false });
+    return nfCache[k];
+  }
+  SM.num = function (n, dec) { n = +n || 0; if (dec == null) dec = (Math.abs(n % 1) < 1e-9) ? 0 : (Math.abs(n * 10 % 1) < 1e-9 ? 1 : (Math.abs(n * 100 % 1) < 1e-9 ? 2 : 3)); return nf(dec).format(n); };
+  SM.money = function (n) { n = +n || 0; var s = nf(2).format(Math.abs(n)); s = (n < 0 ? '-' : '') + s; return '<bdi class="mny">' + (SM.isAr() ? s + ' ج.م' : 'EGP ' + s) + '</bdi>'; };
+  SM.moneyTxt = function (n) { n = +n || 0; var s = (n < 0 ? '-' : '') + nf(2).format(Math.abs(n)); return SM.isAr() ? s + ' ج.م' : 'EGP ' + s; };
+  SM.pct = function (n) { return nf(0).format(+n || 0) + '%'; };
+  function loc() { return SM.isAr() ? 'ar-EG' : 'en-GB'; }
+  SM.dateF = function (ts) { return new Date(ts).toLocaleDateString(loc(), { year: 'numeric', month: 'short', day: 'numeric' }); };
+  SM.timeF = function (ts) { return new Date(ts).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: !SM.isAr() ? true : true }); };
+  SM.dtF = function (ts) { return SM.dateF(ts) + ' ' + SM.timeF(ts); };
+  SM.dayKey = function (ts) { var d = new Date(ts); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  SM.dayLabel = function (key) { var p = key.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(loc(), { month: 'short', day: 'numeric' }); };
+  SM.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  SM.r2 = function (n) { return Math.round((+n + Number.EPSILON) * 100) / 100; };
+  SM.r3 = function (n) { return Math.round((+n + Number.EPSILON) * 1000) / 1000; };
+
+  /* ---------- Code 128 (set B) ---------- */
+  var BCTAB = '11011001100,11001101100,11001100110,10010011000,10010001100,10001001100,10011001000,10011000100,10001100100,11001001000,11001000100,11000100100,10110011100,10011011100,10011001110,10111001100,10011101100,10011100110,11001110010,11001011100,11001001110,11011100100,11001110100,11101101110,11101001100,11100101100,11100100110,11101100100,11100110100,11100110010,11011011000,11011000110,11000110110,10100011000,10001011000,10001000110,10110001000,10001101000,10001100010,11010001000,11000101000,11000100010,10110111000,10110001110,10001101110,10111011000,10111000110,10001110110,11101110110,11010001110,11000101110,11011101000,11011100010,11011101110,11101011000,11101000110,11100010110,11101101000,11101100010,11100011010,11101111010,11001000010,11110001010,10100110000,10100001100,10010110000,10010000110,10000101100,10000100110,10110010000,10110000100,10011010000,10011000010,10000110100,10000110010,11000010010,11001010000,11110111010,11000010100,10001111010,10100111100,10010111100,10010011110,10111100100,10011110100,10011110010,11110100100,11110010100,11110010010,11011011110,11011110110,11110110110,10101111000,10100011110,10001011110,10111101000,10111100010,11110101000,11110100010,10111011110,10111101110,11101011110,11110101110,11010000100,11010010000,11010011100,1100011101011'.split(',');
+  SM.bcBits = function (v) {
+    v = String(v == null ? '' : v).replace(/[^\x20-\x7E]/g, '');
+    if (!v) return '';
+    var codes = [104], i, chk;
+    for (i = 0; i < v.length; i++) codes.push(v.charCodeAt(i) - 32);
+    chk = codes[0];
+    for (i = 1; i < codes.length; i++) chk += codes[i] * i;
+    codes.push(chk % 103); codes.push(106);
+    var bits = '0000000000';
+    for (i = 0; i < codes.length; i++) bits += BCTAB[codes[i]];
+    return bits + '0000000000';
+  };
+  SM.bcSVG = function (v, hMm, cls) {
+    var bits = SM.bcBits(v);
+    if (!bits) return '';
+    var n = bits.length, out = [], i, j;
+    for (i = 0; i < n; i++) {
+      if (bits.charAt(i) === '1') {
+        j = i; while (j < n && bits.charAt(j) === '1') j++;
+        out.push('<rect x="' + i + '" y="0" width="' + (j - i) + '" height="100"/>'); i = j - 1;
+      }
+    }
+    return '<svg class="bcsvg ' + (cls || '') + '" viewBox="0 0 ' + n + ' 100" preserveAspectRatio="none" role="img" aria-label="Code 128 ' + SM.esc(v) + '" shape-rendering="crispEdges" style="height:' + (hMm || 12) + 'mm">' + out.join('') + '</svg>';
+  };
+  SM.bcBlock = function (v, hMm) { return v ? '<div class="dbc">' + SM.bcSVG(v, hMm || 12) + '<div class="cd">' + SM.esc(v) + '</div></div>' : ''; };
+  SM.ean13 = function (base12) {
+    var s = 0, i; for (i = 0; i < 12; i++) s += (+base12.charAt(i)) * (i % 2 ? 3 : 1);
+    return base12 + ((10 - s % 10) % 10);
+  };
+
+  /* ---------- seeded data ---------- */
+  function rng(seed) { var a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  var CATS = [
+    ['dairy', 'ألبان وأجبان', 'Dairy & eggs', '#3A86FF'], ['bakery', 'مخبوزات', 'Bakery', '#C9822B'],
+    ['drinks', 'مشروبات', 'Beverages', '#0FA3B1'], ['snacks', 'سناكس وحلويات', 'Snacks & sweets', '#D6457B'],
+    ['staples', 'بقالة وأساسيات', 'Grocery staples', '#7A8B2E'], ['oils', 'زيوت وسمن', 'Oils & ghee', '#D9A400'],
+    ['canned', 'معلبات', 'Canned goods', '#B4540E'], ['frozen', 'مجمدات', 'Frozen', '#4C6FD6'],
+    ['produce', 'خضار وفاكهة', 'Fruit & vegetables', '#17915A'], ['cleaning', 'منظفات ومنزل', 'Cleaning & home', '#7A4CD6'],
+    ['care', 'عناية شخصية', 'Personal care', '#C0392B']
+  ];
+  SM.CATS = CATS;
+  SM.catName = function (id) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === id) return CATS[i][SM.isAr() ? 1 : 2]; return id; };
+  SM.catColor = function (id) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === id) return CATS[i][3]; return '#6b7a8c'; };
+
+  /* ar, en, cat, unit, cost, price, taxable, floor, room, min */
+  var P = [
+    ['لبن كامل الدسم 1 لتر', 'Full-cream milk 1 L', 'dairy', 'pc', 38, 44, 0, 24, 120, 20],
+    ['لبن خالي الدسم 1 لتر', 'Skimmed milk 1 L', 'dairy', 'pc', 38, 44, 0, 3, 96, 15],
+    ['زبادي طبيعي 105 جم', 'Natural yogurt 105 g', 'dairy', 'pc', 6, 8.5, 0, 48, 200, 40],
+    ['جبنة بيضاء 500 جم', 'White cheese 500 g', 'dairy', 'pc', 62, 75, 0, 12, 40, 10],
+    ['جبنة مثلثات 8 قطع', 'Cheese triangles 8 pcs', 'dairy', 'pc', 22, 27, 1, 30, 90, 20],
+    ['زبدة 200 جم', 'Butter 200 g', 'dairy', 'pc', 70, 84, 1, 14, 36, 10],
+    ['بيض كرتونة 30', 'Eggs, tray of 30', 'dairy', 'pc', 125, 145, 0, 8, 30, 8],
+    ['عيش توست شرائح', 'Sliced toast bread', 'bakery', 'pc', 20, 25, 0, 16, 40, 12],
+    ['عيش بلدي 5 أرغفة', 'Baladi bread, 5 loaves', 'bakery', 'pc', 2.5, 3, 0, 60, 200, 40],
+    ['كرواسون سادة', 'Plain croissant', 'bakery', 'pc', 5, 8, 1, 20, 50, 12],
+    ['كيك شوكولاتة', 'Chocolate cake', 'bakery', 'pc', 9, 14, 1, 18, 40, 10],
+    ['مياه معدنية 1.5 لتر', 'Mineral water 1.5 L', 'drinks', 'pc', 5, 7, 0, 60, 300, 48],
+    ['مياه معدنية 600 مل', 'Mineral water 600 ml', 'drinks', 'pc', 3, 4, 0, 90, 400, 60],
+    ['عصير برتقال 1 لتر', 'Orange juice 1 L', 'drinks', 'pc', 22, 28, 1, 20, 60, 15],
+    ['مشروب غازي كولا 1 لتر', 'Cola soft drink 1 L', 'drinks', 'pc', 12, 16, 1, 36, 120, 24],
+    ['شاي أسود 100 كيس', 'Black tea, 100 bags', 'drinks', 'pc', 48, 60, 1, 18, 50, 12],
+    ['قهوة تركي 200 جم', 'Turkish coffee 200 g', 'drinks', 'pc', 70, 88, 1, 10, 30, 8],
+    ['مشروب طاقة 250 مل', 'Energy drink 250 ml', 'drinks', 'pc', 18, 25, 1, 0, 48, 12],
+    ['شيبسي ملح 40 جم', 'Salted chips 40 g', 'snacks', 'pc', 6, 8, 1, 70, 240, 40],
+    ['بسكويت بالشوكولاتة', 'Chocolate biscuits', 'snacks', 'pc', 4, 6, 1, 50, 200, 40],
+    ['شوكولاتة بالحليب 50 جم', 'Milk chocolate 50 g', 'snacks', 'pc', 14, 20, 1, 40, 120, 30],
+    ['مكسرات مشكلة 250 جم', 'Mixed nuts 250 g', 'snacks', 'pc', 85, 110, 1, 9, 24, 8],
+    ['علكة نعناع', 'Mint chewing gum', 'snacks', 'pc', 3, 5, 1, 80, 300, 50],
+    ['أرز مصري 1 كجم', 'Egyptian rice 1 kg', 'staples', 'pc', 28, 34, 0, 40, 220, 30],
+    ['سكر 1 كجم', 'Sugar 1 kg', 'staples', 'pc', 24, 28, 0, 36, 180, 30],
+    ['مكرونة 400 جم', 'Pasta 400 g', 'staples', 'pc', 11, 14, 0, 55, 200, 40],
+    ['دقيق 1 كجم', 'Flour 1 kg', 'staples', 'pc', 17, 21, 0, 26, 100, 20],
+    ['عدس أصفر 500 جم', 'Red lentils 500 g', 'staples', 'pc', 20, 26, 0, 22, 80, 15],
+    ['فول جاف 500 جم', 'Dried fava beans 500 g', 'staples', 'pc', 18, 23, 0, 4, 70, 15],
+    ['ملح طعام 700 جم', 'Table salt 700 g', 'staples', 'pc', 5, 7, 0, 30, 120, 20],
+    ['زيت عباد الشمس 1 لتر', 'Sunflower oil 1 L', 'oils', 'pc', 68, 80, 0, 24, 90, 18],
+    ['زيت زيتون 500 مل', 'Olive oil 500 ml', 'oils', 'pc', 160, 195, 1, 8, 24, 6],
+    ['سمن نباتي 1 كجم', 'Vegetable ghee 1 kg', 'oils', 'pc', 70, 85, 0, 12, 40, 10],
+    ['تونة 185 جم', 'Tuna 185 g', 'canned', 'pc', 38, 48, 1, 28, 100, 20],
+    ['فول معلب 400 جم', 'Canned fava beans 400 g', 'canned', 'pc', 13, 17, 0, 34, 120, 24],
+    ['صلصة طماطم 320 جم', 'Tomato paste 320 g', 'canned', 'pc', 11, 14, 0, 30, 110, 24],
+    ['ذرة حلوة معلبة', 'Canned sweet corn', 'canned', 'pc', 18, 23, 1, 20, 60, 12],
+    ['مربى فراولة 350 جم', 'Strawberry jam 350 g', 'canned', 'pc', 25, 32, 1, 14, 40, 10],
+    ['دجاج مجمد 1 كجم', 'Frozen chicken 1 kg', 'frozen', 'pc', 95, 115, 0, 16, 50, 12],
+    ['بطاطس مجمدة 1 كجم', 'Frozen fries 1 kg', 'frozen', 'pc', 48, 60, 1, 14, 36, 10],
+    ['خضار مشكل مجمد 400 جم', 'Mixed frozen vegetables 400 g', 'frozen', 'pc', 17, 22, 0, 18, 44, 12],
+    ['آيس كريم فانيليا 1 لتر', 'Vanilla ice cream 1 L', 'frozen', 'pc', 55, 70, 1, 10, 24, 6],
+    ['طماطم', 'Tomatoes', 'produce', 'kg', 12, 16, 0, 25, 80, 15],
+    ['بطاطس', 'Potatoes', 'produce', 'kg', 14, 18, 0, 30, 120, 20],
+    ['خيار', 'Cucumbers', 'produce', 'kg', 13, 17, 0, 18, 40, 10],
+    ['موز', 'Bananas', 'produce', 'kg', 28, 36, 0, 15, 35, 10],
+    ['تفاح', 'Apples', 'produce', 'kg', 42, 55, 0, 12, 30, 8],
+    ['برتقال', 'Oranges', 'produce', 'kg', 20, 27, 0, 28, 70, 15],
+    ['بصل', 'Onions', 'produce', 'kg', 9, 12, 0, 34, 150, 20],
+    ['منظف أطباق 750 مل', 'Dish soap 750 ml', 'cleaning', 'pc', 24, 32, 1, 22, 60, 12],
+    ['مسحوق غسيل 1.5 كجم', 'Laundry powder 1.5 kg', 'cleaning', 'pc', 70, 89, 1, 10, 36, 8],
+    ['مبيض 1 لتر', 'Bleach 1 L', 'cleaning', 'pc', 18, 24, 1, 16, 48, 10],
+    ['مناديل ورقية 6 علب', 'Tissues, 6 boxes', 'cleaning', 'pc', 38, 50, 1, 14, 44, 10],
+    ['أكياس قمامة 20 كيس', 'Trash bags, 20 pcs', 'cleaning', 'pc', 20, 27, 1, 20, 60, 12],
+    ['شامبو 400 مل', 'Shampoo 400 ml', 'care', 'pc', 62, 80, 1, 12, 40, 8],
+    ['معجون أسنان 100 مل', 'Toothpaste 100 ml', 'care', 'pc', 28, 38, 1, 24, 70, 12],
+    ['صابون 4 قطع', 'Soap bars, 4 pcs', 'care', 'pc', 30, 40, 1, 2, 48, 10],
+    ['مزيل عرق', 'Deodorant', 'care', 'pc', 55, 72, 1, 12, 30, 6],
+    ['فرشاة أسنان', 'Toothbrush', 'care', 'pc', 12, 18, 1, 26, 60, 12]
+  ];
+  var SUP = [
+    ['شركة النيل للألبان', 'Nile Dairy Co.', '01012345601', 'dairy'], ['مخبز الأمل', 'Al Amal Bakery', '01012345602', 'bakery'],
+    ['الدلتا للتوزيع', 'Delta Distribution', '01012345603', 'drinks'], ['الواحة للمواد الغذائية', 'Oasis Foods', '01012345604', 'staples'],
+    ['مزارع الصعيد', 'Upper Egypt Farms', '01012345605', 'produce'], ['النظافة الحديثة', 'Modern Clean Supplies', '01012345606', 'cleaning']
+  ];
+  var CUST = [
+    ['منى عبد الله', 'Mona Abdallah', '01100000001'], ['كريم حسن', 'Karim Hassan', '01100000002'], ['سلمى إبراهيم', 'Salma Ibrahim', '01100000003'],
+    ['عمر فتحي', 'Omar Fathy', '01100000004'], ['هدى مصطفى', 'Hoda Mostafa', '01100000005'], ['ياسر محمود', 'Yasser Mahmoud', '01100000006'],
+    ['نادية سمير', 'Nadia Samir', '01100000007'], ['طارق رشاد', 'Tarek Rashad', '01100000008']
+  ];
+  var SUPCAT = { dairy: 0, bakery: 1, drinks: 2, snacks: 2, staples: 3, oils: 3, canned: 3, frozen: 0, produce: 4, cleaning: 5, care: 5 };
+
+  SM.seed = function () {
+    var R = rng(20261209), now = Date.now(), i, j;
+    var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [] };
+    d.settings = { name: ['سوبر ماركت سهلي', 'Sahly Supermarket'], addr: ['١٢ شارع التحرير، الجيزة', '12 Tahrir St., Giza'], phone: '0233333333', taxNo: '000-000-000', vat: 14, footer: ['شكراً لزيارتكم — الفاتورة دي تجريبية', 'Thank you for shopping with us — demo receipt'], posLoc: 'floor', sound: true, cashier: ['أحمد حسن', 'Ahmed Hassan'], fmt: 't80', lowDefault: 10, lblSize: '50x30' };
+    for (i = 0; i < SUP.length; i++) d.suppliers.push({ id: 's' + (++d.seq.sup), name: [SUP[i][0], SUP[i][1]], phone: SUP[i][2], balance: 0, note: '' });
+    for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, note: '' });
+    for (i = 0; i < P.length; i++) {
+      var p = P[i], id = 'p' + (++d.seq.prod), code = SM.ean13('622' + String(100000000 + (i + 1) * 7351).slice(-9));
+      d.products.push({ id: id, code: code, name: [p[0], p[1]], cat: p[2], unit: p[3], cost: p[4], price: p[5], tax: !!p[6], min: p[9], sup: 's' + (SUPCAT[p[2]] + 1), active: true });
+      d.stock[id] = { floor: p[7], room: p[8] };
+    }
+    /* history */
+    var cashiers = [d.settings.cashier, ['منى سمير', 'Mona Samir']];
+    var day, shiftOf = {};
+    for (day = 30; day >= 0; day--) {
+      var base = new Date(now); base.setHours(0, 0, 0, 0); base.setDate(base.getDate() - day);
+      var sh = { id: 'sh' + (++d.seq.shift), no: d.seq.shift, cashier: cashiers[day % 2], openedAt: +base + 9 * 3600e3, opening: 500, closedAt: null, counted: null, expected: null, diff: null, note: '' };
+      d.shifts.push(sh); shiftOf[day] = sh;
+      var n = day === 0 ? 7 : 12 + Math.floor(R() * 14), s;
+      for (s = 0; s < n; s++) {
+        var ts = +base + (9 * 3600e3) + Math.floor(R() * 13 * 3600e3);
+        if (day === 0 && ts > now - 600e3) ts = now - 600e3 - Math.floor(R() * 3 * 3600e3);
+        if (day === 0 && ts < +base + 9 * 3600e3) ts = +base + 9 * 3600e3 + 1800e3 * s;
+        var lines = [], k = 1 + Math.floor(R() * 5), used = {};
+        for (j = 0; j < k; j++) {
+          var pi = Math.floor(Math.pow(R(), 1.3) * d.products.length); if (used[pi]) continue; used[pi] = 1;
+          var pr = d.products[pi], q = pr.unit === 'kg' ? SM.r3(0.5 + Math.floor(R() * 5) * 0.5) : 1 + Math.floor(R() * 3);
+          lines.push({ pid: pr.id, qty: q, disc: 0 });
+        }
+        var cu = R() < 0.35 ? d.customers[Math.floor(R() * d.customers.length)] : null;
+        var rr = R(), pay = rr < 0.58 ? 'cash' : (rr < 0.88 ? 'card' : 'wallet');
+        var sale = SM.buildSale(d, { lines: lines, disc: { type: 'pct', v: 0 } }, {}, true);
+        sale.id = 'inv' + (d.seq.sale + 1); sale.no = 'INV-' + (++d.seq.sale); sale.ts = ts; sale.shift = sh.id; sale.cashier = sh.cashier;
+        sale.cust = cu ? cu.id : null; sale.pay = {}; sale.pay[pay] = sale.total; sale.paid = sale.total; sale.change = 0; sale.status = 'done';
+        sale.pts = cu ? Math.floor(sale.total / 10) : 0;
+        if (cu) { cu.points += sale.pts; cu.spent = SM.r2(cu.spent + sale.total); cu.orders++; }
+        d.sales.push(sale);
+      }
+      if (day > 0) {
+        var cashIn = 0; d.sales.forEach(function (x) { if (x.shift === sh.id) cashIn += (x.pay.cash || 0); });
+        sh.expected = SM.r2(sh.opening + cashIn); sh.diff = [0, 0, -5, 0, 2, 0, -1][day % 7]; sh.counted = SM.r2(sh.expected + sh.diff); sh.closedAt = sh.openedAt + 13.5 * 3600e3;
+      }
+    }
+    d.sales.sort(function (a, b) { return a.ts - b.ts; });
+    /* opening stock movement */
+    d.products.forEach(function (pr) {
+      ['floor', 'room'].forEach(function (l) { var q = d.stock[pr.id][l]; if (q) d.moves.push({ id: 'm' + (++d.seq.mv), ts: now - 2 * 3600e3, pid: pr.id, loc: l, qty: q, type: 'opening', ref: '', note: '' }); });
+    });
+    /* one received PO (history) and one open PO */
+    var po1 = { id: 'po1', no: 'PO-' + (++d.seq.po), ts: now - 5 * 86400e3, sup: 's1', status: 'received', recvAt: now - 4 * 86400e3, loc: 'room', lines: [{ pid: 'p1', qty: 60, cost: 38 }, { pid: 'p3', qty: 120, cost: 6 }, { pid: 'p6', qty: 20, cost: 70 }], paid: 2000, note: '' };
+    po1.total = SM.r2(po1.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); d.pos.push(po1);
+    d.suppliers[0].balance = SM.r2(po1.total - po1.paid);
+    var po2 = { id: 'po2', no: 'PO-' + (++d.seq.po), ts: now - 86400e3, sup: 's3', status: 'ordered', recvAt: null, loc: 'room', lines: [{ pid: 'p18', qty: 48, cost: 18 }, { pid: 'p12', qty: 120, cost: 5 }, { pid: 'p15', qty: 48, cost: 12 }], paid: 0, note: '' };
+    po2.total = SM.r2(po2.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); d.pos.push(po2);
+    [['p3', 'expired', 6, 3], ['p14', 'expired', 2, 1], ['p10', 'damaged', 4, 2], ['p44', 'spoiled', 3.5, 4]].forEach(function (w, i) { var pr = SM.prod(w[0], d); d.waste.push({ id: 'w' + (i + 1), ts: now - w[3] * 86400e3, pid: w[0], qty: w[2], loc: 'floor', reason: w[1], cost: pr.cost, note: '' }); });
+    d.seq.po = 102;
+    return d;
+  };
+
+  /* ---------- store ---------- */
+  var db = null;
+  SM.load = function () {
+    try { var raw = localStorage.getItem(LS_DB); if (raw) { db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else if (!db.waste) db.waste = []; } } catch (e) { db = null; }
+    if (!db) { db = SM.seed(); SM.save(); }
+    return db;
+  };
+  SM.save = function () { try { localStorage.setItem(LS_DB, JSON.stringify(db)); } catch (e) { if (W.SM.onSaveError) W.SM.onSaveError(e); } };
+  SM.db = function () { return db; };
+  SM.reset = function () { db = SM.seed(); SM.save(); return db; };
+  SM.replace = function (d) { db = d; SM.save(); };
+  SM.id = function (pfx, key) { db.seq[key] = (db.seq[key] || 0) + 1; return pfx + db.seq[key]; };
+  SM.prod = function (id, d) { var a = (d || db).products; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
+  SM.byCode = function (code) { code = String(code).trim(); var a = db.products; for (var i = 0; i < a.length; i++) if (a[i].code === code) return a[i]; return null; };
+  SM.find = function (coll, id) { var a = db[coll]; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
+  SM.settings = function () { return db.settings; };
+  SM.LOCS = ['floor', 'room'];
+  SM.locName = function (l) { return SM.t(l === 'floor' ? 'loc_floor' : 'loc_room'); };
+
+  /* ---------- stock ---------- */
+  SM.stock = function (pid, l) { var s = db.stock[pid]; return s ? (s[l] || 0) : 0; };
+  SM.stockTotal = function (pid) { return SM.r3(SM.stock(pid, 'floor') + SM.stock(pid, 'room')); };
+  SM.move = function (pid, l, qty, type, ref, note) {
+    if (!db.stock[pid]) db.stock[pid] = { floor: 0, room: 0 };
+    db.stock[pid][l] = SM.r3((db.stock[pid][l] || 0) + qty);
+    db.moves.push({ id: SM.id('m', 'mv'), ts: Date.now(), pid: pid, loc: l, qty: SM.r3(qty), type: type, ref: ref || '', note: note || '', bal: db.stock[pid][l] });
+    if (db.moves.length > 3000) db.moves.splice(0, db.moves.length - 3000);
+  };
+  SM.codeType = function (code) {
+    code = String(code || '').trim(); var dig = /^\d+$/.test(code);
+    function ok(c) { return SM.ean13('0' + c.slice(0, -1)).slice(1) === c; }
+    if (dig && code.length === 13) return ok13(code) ? 'EAN-13' : 'bad';
+    if (dig && code.length === 12) return ok12(code) ? 'UPC-A' : 'bad';
+    if (dig && code.length === 8) return ok8(code) ? 'EAN-8' : 'bad';
+    return /^[\x20-\x7E]+$/.test(code) ? 'Code 128' : 'bad';
+    function chk(s, w) { var sum = 0, i; for (i = 0; i < s.length - 1; i++) sum += (+s.charAt(i)) * w[(s.length - 2 - i) % 2 === 0 ? 0 : 1]; return (10 - sum % 10) % 10 === +s.charAt(s.length - 1); }
+    function ok13(c) { return chk(c, [3, 1]); } function ok12(c) { return chk(c, [3, 1]); } function ok8(c) { return chk(c, [3, 1]); }
+  };
+  SM.isLow = function (p) { return p.active && SM.stockTotal(p.id) <= p.min; };
+
+  /* ---------- sale maths ---------- */
+  /* cart: {lines:[{pid,qty,disc}], disc:{type,v}}  -> priced sale object (not saved) */
+  SM.buildSale = function (d, cart, opts, noStock) {
+    d = d || db; var rate = d.settings.vat || 0, lines = [], sub = 0, i;
+    for (i = 0; i < cart.lines.length; i++) {
+      var cl = cart.lines[i], p = SM.prod(cl.pid, d); if (!p) continue;
+      var gross = p.price * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
+      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: p.price, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
+      sub += net;
+    }
+    sub = SM.r2(sub);
+    var cd = 0, D = cart.disc || { type: 'pct', v: 0 };
+    if (D.v > 0) cd = D.type === 'pct' ? SM.r2(sub * Math.min(D.v, 100) / 100) : Math.min(SM.r2(D.v), sub);
+    var total = SM.r2(sub - cd), tax = 0;
+    lines.forEach(function (l) {
+      var share = sub > 0 ? l.net / sub * cd : 0; l.amt = SM.r2(l.net - share);
+      l.tax = l.taxable ? SM.r2(l.amt * rate / (100 + rate)) : 0; tax += l.tax;
+    });
+    var amtSum = lines.reduce(function (a, l) { return a + l.amt; }, 0), diff = SM.r2(total - amtSum);
+    if (lines.length && Math.abs(diff) > 0) lines[lines.length - 1].amt = SM.r2(lines[lines.length - 1].amt + diff);
+    return { lines: lines, sub: sub, cd: cd, discType: D.type, discV: D.v || 0, tax: SM.r2(tax), total: total };
+  };
+  SM.saleReturned = function (sale) { var t = 0; db.returns.forEach(function (r) { if (r.sale === sale.id) t += r.refund; }); return SM.r2(t); };
+
+  /* aggregate sales + returns in a time range -> {revenue,orders,profit,tax,lines:{pid:{qty,rev,profit}},days:{key:rev},pay:{},cat:{}} */
+  SM.agg = function (from, to) {
+    var o = { revenue: 0, orders: 0, profit: 0, tax: 0, cost: 0, items: 0, byProd: {}, byDay: {}, byCat: {}, pay: { cash: 0, card: 0, wallet: 0 }, refunds: 0, disc: 0, byHour: {}, byDayProfit: {}, byDayCost: {}, waste: 0, wasteQty: 0, gross: 0, byReason: {} };
+    function addLine(l, sign, ts) {
+      var rev = (l.amt - l.tax) * sign, cost = l.cost * l.qty * sign, pr = SM.prod(l.pid);
+      var b = o.byProd[l.pid] || (o.byProd[l.pid] = { qty: 0, rev: 0, profit: 0, gross: 0 });
+      b.qty += l.qty * sign; b.rev += rev; b.profit += rev - cost; b.gross += l.amt * sign; b.waste = b.waste || 0;
+      var ck = pr ? pr.cat : 'other', c = o.byCat[ck] || (o.byCat[ck] = { rev: 0, profit: 0, qty: 0 }); c.rev += rev; c.profit += rev - cost; c.qty += l.qty * sign;
+      o.profit += rev - cost; o.cost += cost; o.tax += l.tax * sign; o.items += l.qty * sign;
+      var dk = SM.dayKey(ts); o.byDayProfit[dk] = (o.byDayProfit[dk] || 0) + rev - cost; o.byDayCost[dk] = (o.byDayCost[dk] || 0) + cost;
+    }
+    db.sales.forEach(function (s) {
+      if (s.ts < from || s.ts > to) return;
+      o.orders++; o.revenue += s.total; o.disc += s.cd || 0;
+      var k = SM.dayKey(s.ts); o.byDay[k] = (o.byDay[k] || 0) + s.total;
+      var h = new Date(s.ts).getHours(); o.byHour[h] = (o.byHour[h] || 0) + s.total;
+      for (var m in s.pay) o.pay[m] = (o.pay[m] || 0) + (m === 'cash' ? s.pay[m] - (s.change || 0) : s.pay[m]);
+      s.lines.forEach(function (l) { addLine(l, 1, s.ts); });
+    });
+    db.returns.forEach(function (r) {
+      if (r.ts < from || r.ts > to) return;
+      o.revenue -= r.refund; o.refunds += r.refund; var k = SM.dayKey(r.ts); o.byDay[k] = (o.byDay[k] || 0) - r.refund;
+      o.pay[r.method] = (o.pay[r.method] || 0) - r.refund;
+      r.lines.forEach(function (l) { addLine(l, -1, r.ts); });
+    });
+    o.gross = o.profit;
+    (db.waste || []).forEach(function (w) {
+      if (w.ts < from || w.ts > to) return; var loss = w.cost * w.qty, pr = SM.prod(w.pid), k = SM.dayKey(w.ts);
+      o.waste += loss; o.wasteQty += w.qty; o.profit -= loss; o.byDayProfit[k] = (o.byDayProfit[k] || 0) - loss; o.byReason[w.reason] = (o.byReason[w.reason] || 0) + loss;
+      var b = o.byProd[w.pid] || (o.byProd[w.pid] = { qty: 0, rev: 0, profit: 0, gross: 0, waste: 0 }); b.profit -= loss; b.waste = (b.waste || 0) + loss;
+      var ck = pr ? pr.cat : 'other', cc = o.byCat[ck] || (o.byCat[ck] = { rev: 0, profit: 0, qty: 0 }); cc.profit -= loss;
+    });
+    o.waste = SM.r2(o.waste); o.gross = SM.r2(o.gross);
+    o.revenue = SM.r2(o.revenue); o.profit = SM.r2(o.profit); o.tax = SM.r2(o.tax);
+    return o;
+  };
+
+  /* shift maths */
+  SM.openShift = function () { for (var i = db.shifts.length - 1; i >= 0; i--) if (!db.shifts[i].closedAt) return db.shifts[i]; return null; };
+  SM.shiftTotals = function (sh) {
+    var t = { cash: 0, card: 0, wallet: 0, sales: 0, orders: 0, refCash: 0, refTotal: 0, cin: 0, cout: 0, disc: 0 };
+    db.sales.forEach(function (s) { if (s.shift !== sh.id) return; t.orders++; t.sales += s.total; t.disc += s.cd || 0; t.cash += (s.pay.cash || 0) - (s.change || 0); t.card += s.pay.card || 0; t.wallet += s.pay.wallet || 0; });
+    db.returns.forEach(function (r) { if (r.shift !== sh.id) return; t.refTotal += r.refund; if (r.method === 'cash') t.refCash += r.refund; });
+    db.cashmoves.forEach(function (c) { if (c.shift !== sh.id) return; if (c.amount > 0) t.cin += c.amount; else t.cout += -c.amount; });
+    t.expected = SM.r2(sh.opening + t.cash - t.refCash + t.cin - t.cout);
+    ['cash', 'card', 'wallet', 'sales', 'refCash', 'refTotal', 'cin', 'cout', 'disc'].forEach(function (k) { t[k] = SM.r2(t[k]); });
+    return t;
+  };
+
+  /* CSV */
+  SM.csv = function (rows) { return '\ufeff' + rows.map(function (r) { return r.map(function (c) { c = c == null ? '' : String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); };
+  SM.download = function (name, text, mime) {
+    var b = new Blob([text], { type: mime || 'text/csv;charset=utf-8' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+})(window);

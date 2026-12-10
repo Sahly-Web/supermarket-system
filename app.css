@@ -293,7 +293,8 @@ body[data-view=pos] main{padding:12px 14px 20px}
 }
 @media(max-width:640px){
   .hide-s{display:none!important}
-  .appbar{padding:6px 10px;gap:8px}.brandtxt i{display:none}
+  .appbar{padding:6px 10px;gap:8px;flex-wrap:wrap;row-gap:6px}.brandtxt i{display:none}
+  .appbar .sp{display:none}
   main{padding:14px 12px 50px}
   .kpis{gap:10px}.kpi b{font-size:19px}
   .kvs{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}

@@ -3444,5 +3444,181 @@ SM.D = {
 "au_dev_test": [
 "اختبار جهاز",
 "Device test"
+],
+"cust_display": [
+"شاشة العميل",
+"Customer screen"
+],
+"display_welcome": [
+"أهلاً بك في سهلي سوبر ماركت",
+"Welcome to Sahly Supermarket"
+],
+"display_thanks": [
+"شكراً لزيارتك",
+"Thank you for shopping"
+],
+"display_tag": [
+"الأسعار تظهر هنا أول بأول",
+"Prices appear here as we scan"
+],
+"display_opened": [
+"شاشة العميل اتفتحت في نافذة تانية — اسحبها على شاشة العميل",
+"Customer screen opened in another window — drag it to the second monitor"
+],
+"display_blocked": [
+"المتصفح منع فتح الشاشة التانية. اسمح بالنوافذ المنبثقة وجرب تاني",
+"The browser blocked the second window. Allow pop-ups and try again"
+],
+"alert_card": [
+"تنبيهات الجهاز",
+"Device alerts"
+],
+"alert_card_hint": [
+"السيستم ينبهك على الشاشة دي نفسها لما المخزون يقل أو فيه فرق في الدرج أو فاتورة اتلغت.",
+"The system alerts you on this same screen when stock runs low, the drawer does not match, or an invoice is voided."
+],
+"alert_perm": [
+"إذن التنبيهات",
+"Notification permission"
+],
+"alert_perm_granted": [
+"مسموح",
+"Allowed"
+],
+"alert_perm_denied": [
+"مرفوض من المتصفح",
+"Blocked in the browser"
+],
+"alert_perm_none": [
+"المتصفح مش بيدعم التنبيهات",
+"Browser does not support notifications"
+],
+"alert_perm_default": [
+"لسه مطلوب إذن",
+"Not asked yet"
+],
+"alert_enable": [
+"اسمح بالتنبيهات",
+"Allow alerts"
+],
+"alert_on_toggle": [
+"التنبيهات شغالة",
+"Alerts on"
+],
+"alert_low_toggle": [
+"نواقص المخزون",
+"Low stock"
+],
+"alert_void_toggle": [
+"فاتورة ملغية",
+"Voided invoice"
+],
+"alert_diff_toggle": [
+"فرق في الدرج",
+"Cash difference"
+],
+"alert_test": [
+"جرّب تنبيه",
+"Send a test alert"
+],
+"alert_test_title": [
+"سهلي سوبر ماركت",
+"Sahly Supermarket"
+],
+"alert_test_body": [
+"كده التنبيهات شغالة على الجهاز ده",
+"Alerts work on this device"
+],
+"alert_test_fail": [
+"مقدرناش نبعت التنبيه — اتأكد إن الإذن مسموح",
+"Could not send the alert — check the permission"
+],
+"alert_on": [
+"التنبيهات اتفعلت",
+"Alerts are on"
+],
+"alert_off": [
+"التنبيهات مش متفعلة",
+"Alerts are off"
+],
+"alert_already": [
+"التنبيهات مسموحة بالفعل",
+"Alerts are already allowed"
+],
+"alert_denied_hint": [
+"المتصفح رافض التنبيهات. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات.",
+"The browser is blocking alerts. Open the site settings in the browser and allow notifications."
+],
+"alert_unsupported": [
+"المتصفح ده مش بيدعم التنبيهات",
+"This browser does not support notifications"
+],
+"alert_low_title": [
+"{0} صنف ناقص في المخزون",
+"{0} items low on stock"
+],
+"alert_void_title": [
+"فاتورة اتلغت",
+"Invoice voided"
+],
+"alert_diff_title": [
+"فرق في الدرج عند إغلاق الوردية",
+"Cash difference at shift close"
+],
+"alert_diff_body": [
+"الفرق {0} في وردية {1}",
+"Difference of {0} on shift {1}"
+],
+"alert_honest": [
+"التنبيه ده يظهر على شاشة الجهاز اللي فاتح عليه السيستم بس. مفيش رسالة بتوصل على موبايل من غير ما الجهاز يكون مفتوح.",
+"This alert only shows on the screen where the system is open. Nothing is sent to a phone unless that device has the system open."
+],
+"winback_title": [
+"عملاء بقالهم فترة مجوش",
+"Customers who stopped coming"
+],
+"winback_sub": [
+"العملاء اللي اشتروا قبل كده وبقالهم أكتر من {0} يوم مجوش. الرسالة جاهزة — تفتحها وتبعتاها بنفسك.",
+"Customers who bought before and have not been in for more than {0} days. The message is ready — you open it and send it yourself."
+],
+"winback_days": [
+"عدد الأيام",
+"Days without a visit"
+],
+"winback_days_short": [
+"أيام",
+"Days"
+],
+"winback_wa": [
+"افتح واتساب",
+"Open WhatsApp"
+],
+"winback_never": [
+"مفيش زيارة مسجلة",
+"No visit recorded"
+],
+"winback_none": [
+"مفيش عملاء غايبين في المدة دي",
+"No customers are away in this window"
+],
+"winback_honest": [
+"السيستم مبيبعتش رسالة لوحده. الرابط بيفتح واتساب والرسالة مكتوبة، وأنت اللي بتدوس إرسال.",
+"The system never sends by itself. The link opens WhatsApp with the message written, and you press send."
+],
+"shift_branch": [
+"الفرع",
+"Branch"
+],
+"shift_branch_hint": [
+"الوردية بتتسجل على الفرع ده، وتقارير المبيعات بتفصل كل فرع لوحده.",
+"This shift is recorded on this branch, and the sales report splits every branch separately."
+],
+"by_branch": [
+"حسب الفرع",
+"By branch"
+],
+"by_cashier": [
+"حسب الكاشير",
+"By cashier"
 ]
 };

@@ -2784,5 +2784,145 @@ SM.D = {
 "show_more": [
 "عرض المزيد",
 "Show more"
+],
+"void_inv": [
+"إلغاء الفاتورة",
+"Void invoice"
+],
+"void_hint": [
+"الإلغاء غير المرتجع: الفاتورة كلها تتشطب، والبضاعة ترجع للمخزن، والفاتورة تفضل في السجل معلّمة ملغية. محتاج موافقة المدير.",
+"Voiding is not a return: the whole invoice is cancelled, the goods go back to stock, and the invoice stays in the log marked void. A manager has to approve it."
+],
+"void_done": [
+"الفاتورة {0} اتلغت",
+"Invoice {0} voided"
+],
+"voided_badge": [
+"فاتورة ملغية",
+"Voided invoice"
+],
+"st_void": [
+"ملغية",
+"Void"
+],
+"vr_wrong": [
+"غلط في الصنف",
+"Wrong item"
+],
+"vr_changed": [
+"العميل غيّر رأيه",
+"Customer changed mind"
+],
+"vr_damaged": [
+"بضاعة تالفة",
+"Damaged goods"
+],
+"vr_dup": [
+"فاتورة مكررة",
+"Duplicate invoice"
+],
+"vr_other": [
+"سبب تاني",
+"Other reason"
+],
+"mgr_pin": [
+"رمز المدير",
+"Manager PIN"
+],
+"mgr_pin_hint": [
+"الإجراء ده محتاج موافقة المدير. اكتب رمزه عشان يكمّل.",
+"This needs a manager. Enter their PIN to continue."
+],
+"mgr_none_title": [
+"مفيش مدير ليه رمز",
+"No manager PIN"
+],
+"mgr_none_msg": [
+"مفيش موظف مدير متسجل له رمز. حدد رمز للمدير من شاشة الموظفين الأول، وبعدها الإجراء ده يطلب موافقته.",
+"No manager has a PIN yet. Set one on the staff screen first; after that this action asks for their approval."
+],
+"disc_over": [
+"الخصم فوق الحد المسموح",
+"Discount over the limit"
+],
+"locked_title": [
+"الشاشة مقفولة",
+"Screen locked"
+],
+"locked_hint": [
+"الشاشة قفلت لوحدها عشان محدش يبيع باسمك. اكتب رمزك ترجع تكمّل.",
+"The screen locked itself so nobody sells under your name. Enter your PIN to continue."
+],
+"unlock": [
+"فتح",
+"Unlock"
+],
+"lock_min": [
+"قفل تلقائي بعد (دقيقة)",
+"Auto-lock after (minutes)"
+],
+"max_disc": [
+"أقصى خصم للكاشير (%)",
+"Cashier discount limit (%)"
+],
+"tax_no": [
+"الرقم الضريبي",
+"Tax number"
+],
+"audit_title": [
+"سجل التدقيق",
+"Audit log"
+],
+"audit_hint": [
+"كل حركة مهمة بتتسجل: مين عملها، وامتى، وعلى إيه. الأحدث فوق.",
+"Every important action is recorded: who did it, when, and on what. Newest first."
+],
+"audit_btn": [
+"افتح السجل",
+"Open the log"
+],
+"audit_empty": [
+"مفيش حركات مسجلة لسه",
+"Nothing logged yet"
+],
+"au_void_invoice": [
+"إلغاء فاتورة",
+"Invoice voided"
+],
+"au_discount": [
+"خصم",
+"Discount"
+],
+"au_discount_override": [
+"خصم بموافقة مدير",
+"Discount with manager approval"
+],
+"au_unlock": [
+"فتح الشاشة",
+"Screen unlocked"
+],
+"au_role": [
+"تغيير الموظف",
+"Staff switched"
+],
+"au_settings": [
+"تعديل الإعدادات",
+"Settings changed"
+],
+"au_product": [
+"تعديل صنف",
+"Product changed"
+],
+"au_adjust": [
+"تسوية مخزون",
+"Stock adjustment"
+],
+"au_transfer": [
+"تحويل مخزون",
+"Stock transfer"
+],
+"au_void": [
+"مرتجع",
+"Return"
 ]
 };

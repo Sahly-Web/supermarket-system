@@ -36,6 +36,7 @@
     cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', offers: '<path d="M20 12l-8 8-9-9V4h7l10 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>', instapay: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>', credit: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     daily: '<path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-8.5-8.5-4z"/>',
     staff: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
+    devices: '<rect x="3" y="4" width="13" height="10" rx="2"/><path d="M7 18h9a2 2 0 002-2v-6"/><path d="M19 8h2v4h-2z"/>',
     chev: '<path d="M9 6l6 6-6 6"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'
   };
   function ic(n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; }
@@ -181,7 +182,7 @@
   function readNum(el, dflt) { var v = parseFloat(digitsToLatin(el && el.value).replace(',', '.')); return isFinite(v) ? v : (dflt == null ? 0 : dflt); }
 
   /* ---------- shell ---------- */
-  var NAV = [['pos', 'nav_pos', ''], ['dash', 'nav_dash', 'canReports'], ['products', 'nav_products', ''], ['inventory', 'nav_inventory', 'canStock'], ['expiry', 'nav_expiry', 'canStock'], ['waste', 'nav_waste', 'canStock'], ['stocktake', 'nav_stocktake', 'canStock'], ['purchases', 'nav_purchases', 'canPurchases'], ['suppliers', 'nav_suppliers', 'canPurchases'], ['customers', 'nav_customers', ''], ['offers', 'nav_offers', 'canEdit'], ['sales', 'nav_sales', 'canReports'], ['shifts', 'nav_shifts', ''], ['daily', 'nav_daily', 'canReports'], ['reports', 'nav_reports', 'canReports'], ['labels', 'nav_labels', ''], ['staff', 'nav_staff', 'canSettings'], ['settings', 'nav_settings', 'canSettings']];
+  var NAV = [['pos', 'nav_pos', ''], ['dash', 'nav_dash', 'canReports'], ['products', 'nav_products', ''], ['inventory', 'nav_inventory', 'canStock'], ['expiry', 'nav_expiry', 'canStock'], ['waste', 'nav_waste', 'canStock'], ['stocktake', 'nav_stocktake', 'canStock'], ['purchases', 'nav_purchases', 'canPurchases'], ['suppliers', 'nav_suppliers', 'canPurchases'], ['customers', 'nav_customers', ''], ['offers', 'nav_offers', 'canEdit'], ['sales', 'nav_sales', 'canReports'], ['shifts', 'nav_shifts', ''], ['daily', 'nav_daily', 'canReports'], ['reports', 'nav_reports', 'canReports'], ['labels', 'nav_labels', ''], ['staff', 'nav_staff', 'canSettings'], ['devices', 'nav_devices', 'canSettings'], ['settings', 'nav_settings', 'canSettings']];
   var NAVP = {}; NAV.forEach(function (n) { NAVP[n[0]] = n[2]; });
   function allowed(n) { var k = NAVP[n]; return !k || SM.can(k); }
   function homeView() { return allowed('dash') ? 'dash' : 'pos'; }
@@ -1975,6 +1976,79 @@
         else { cols = [{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t(tab === 'profit' ? 'profit' : 'revenue'), c: 'n' }]; rows = self.prodRows().slice(0, 40).map(function (x) { return [pname(x[0]), qtyS(x[1].qty), money(tab === 'profit' ? x[1].profit : x[1].rev)]; }); if (tab === 'profit') tot = [[t('gross_profit'), money(d.a.gross)], [t('waste_loss'), '-' + money(d.a.waste)], [t('net_profit'), money(d.a.profit), 1]]; }
         return docHTML({ title: t('rep_' + tab), ts: Date.now(), meta: [[t('period'), esc(per)]], cols: cols.map(function (c, i) { return { h: c.h, c: (c.c || '') + (i === 0 ? ' k-nm' : '') + (i === cols.length - 1 ? ' k-line' : '') }; }), rows: rows, totals: tot });
       }, { start: 'a4' });
+    }
+  };
+
+  /* ================= DEVICES (idea 41: test the hardware before selling) ================= */
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
+  function devResult(k) { return (db.devTests || {})[k] || null; }
+  function devMark(k, ok, note) { db.devTests = db.devTests || {}; db.devTests[k] = { ok: !!ok, ts: Date.now(), note: note || '' }; SM.save(); }
+  V.devices = {
+    render: function () {
+      function row(k, label) {
+        var r = devResult(k);
+        return [esc(label), r ? (r.ok ? badge(t('dev_ok'), 'ok') : badge(t('dev_bad'), 'bad')) : badge(t('dev_todo'), 'warn'), r ? esc(SM.dtF(r.ts)) : '-', r && r.note ? esc(r.note) : '-'];
+      }
+      return head('nav_devices', 'devices_sub', '') +
+        '<div class="card"><h3>' + t('dev_scanner') + '</h3><p class="hint">' + t('dev_scanner_hint') + '</p>' +
+        '<div class="searchbox">' + ic('search') + '<input id="d_scan" type="text" autocomplete="off" placeholder="' + esc(t('dev_scanner_ph')) + '"></div><div id="d_scan_res" class="hint"></div></div>' +
+        '<div class="card"><h3>' + t('dev_printer') + '</h3><p class="hint">' + t('dev_printer_hint') + '</p>' +
+        '<div class="rowbtns"><button class="btn ghost" data-act="devprint">' + ic('print') + t('dev_print_test') + '</button><button class="btn ghost" data-act="devprintok">' + t('dev_yes') + '</button><button class="btn ghost" data-act="devprintno">' + t('dev_no_btn') + '</button></div></div>' +
+        '<div class="card"><h3>' + t('dev_drawer') + '</h3><p class="hint">' + t('dev_drawer_hint') + '</p>' +
+        '<div class="rowbtns"><button class="btn ghost" data-act="devdrawer">' + ic('cash') + t('dev_drawer_open') + '</button><button class="btn ghost" data-act="devdrawerok">' + t('dev_yes') + '</button><button class="btn ghost" data-act="devdrawerno">' + t('dev_no_btn') + '</button></div></div>' +
+        '<div class="card"><h3>' + t('dev_screen') + '</h3>' +
+        table([{ h: t('item') }, { h: t('value') }], [
+          [t('dev_size'), '<span class="ltr">' + esc(window.innerWidth + ' x ' + window.innerHeight) + '</span>'],
+          [t('dev_touch'), navigator.maxTouchPoints ? t('dev_yes') : t('dev_no_btn')],
+          [t('dev_pixel'), '<span class="ltr">' + esc(String(window.devicePixelRatio || 1)) + '</span>'],
+          [t('dev_browser'), '<span class="ltr">' + esc(String(navigator.userAgent).slice(0, 70)) + '</span>']
+        ]) + '</div>' +
+        '<div class="card"><h3>' + t('dev_install') + '</h3><p class="hint">' + t('dev_install_hint') + '</p>' +
+        '<div class="rowbtns">' + (deferredPrompt ? '<button class="btn pri" data-act="devinstall">' + ic('download') + t('dev_install_btn') + '</button>' : '<span class="hint">' + t('dev_install_manual') + '</span>') + '</div></div>' +
+        '<div class="card"><h3>' + t('dev_summary') + '</h3>' +
+        table([{ h: t('dev_device') }, { h: t('status') }, { h: t('date') }, { h: t('note') }], [row('scan', t('dev_scanner')), row('print', t('dev_printer')), row('drawer', t('dev_drawer'))]) +
+        '<div class="rowbtns"><button class="btn ghost" data-act="devclear">' + t('dev_clear') + '</button></div></div>';
+    },
+    bind: function (m) {
+      var st = { t0: 0, n: 0 };
+      var inp = $('#d_scan', m);
+      if (inp) {
+        inp.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            var v = inp.value.trim(), dt = st.t0 ? (Date.now() - st.t0) : 0, keys = st.n;
+            st.t0 = 0; st.n = 0;
+            if (!v) return;
+            var fast = keys >= 4 && dt < 500;
+            var line = (fast ? t('dev_scan_fast') : t('dev_scan_manual')) + ' · ' + v + (dt ? ' · ' + num(dt) + ' ms' : '');
+            var p = SM.prod ? db.products.filter(function (x) { return x.code === v; })[0] : null;
+            $('#d_scan_res', m).innerHTML = esc(line) + (p ? ' · ' + pname(p) : ' · ' + t('dev_scan_noprod'));
+            devMark('scan', true, line);
+            inp.value = ''; e.preventDefault();
+          } else if (e.key && e.key.length === 1) { if (!st.t0) st.t0 = Date.now(); st.n++; }
+        });
+        setTimeout(function () { inp.focus(); }, 50);
+      }
+      m.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return; var act = b.dataset.act;
+        if (act === 'devprint') {
+          pfOpen(t('dev_print_test'), function () {
+            return '<div class="dhead"><div class="biz"><div class="nm">' + esc(L(db.settings.name)) + '</div><div class="sm">' + esc(L(db.settings.addr)) + '</div></div>' +
+              '<div class="dno"><div class="dtitle">' + t('dev_print_test') + '</div><div class="sm">' + esc(SM.dtF(Date.now())) + '</div></div></div>' +
+              '<p class="hint">' + t('dev_print_body') + '</p>';
+          }, { noLang: true, kind: 'doc', start: db.settings.fmt, formats: FMTS });
+        } else if (act === 'devprintok') { devMark('print', true, ''); toast(t('dev_saved'), 'ok'); rerender(); }
+        else if (act === 'devprintno') { devMark('print', false, ''); toast(t('dev_saved'), 'warn'); rerender(); }
+        else if (act === 'devdrawer') { drawerOpen(); }
+        else if (act === 'devdrawerok') { devMark('drawer', true, ''); toast(t('dev_saved'), 'ok'); rerender(); }
+        else if (act === 'devdrawerno') { devMark('drawer', false, ''); toast(t('dev_saved'), 'warn'); rerender(); }
+        else if (act === 'devinstall') {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function () { deferredPrompt = null; rerender(); });
+        }
+        else if (act === 'devclear') { db.devTests = {}; SM.save(); toast(t('dev_saved'), 'ok'); rerender(); }
+      });
     }
   };
 

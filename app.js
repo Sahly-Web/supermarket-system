@@ -1105,19 +1105,33 @@
     try { window.open(url, '_blank', 'noopener'); } catch (e) {}
   }
   function receivePO(po) {
-    var body = '<p class="msg">' + t('receive_msg', esc(po.no), money(po.total), esc(SM.locName(po.loc))) + '</p>' + field(t('paid_now'), '<input id="r_paid" type="number" min="0" step="0.01" value="0" data-autofocus>', '', t('paid_hint'));
+    var rows = po.lines.map(function (l) {
+      var p = SM.prod(l.pid); if (!p) return '';
+      var rem = SM.r3(l.qty - (l.recv || 0)), shown = digitsToLatin(qtyF(rem > 0 ? rem : 0, p.unit));
+      return '<tr><td>' + pname(p) + '</td><td class="n">' + qtyS(l.qty) + '</td><td class="n"><input class="qty" type="number" min="0" step="any" value="' + shown + '" data-rq="' + l.pid + '" aria-label="' + esc(t('received_qty')) + '"></td></tr>';
+    }).join('');
+    var body = '<p class="msg">' + t('receive_msg', esc(po.no), money(po.total), esc(SM.locName(po.loc))) + '</p>' +
+      '<div class="tw"><table class="tbl"><thead><tr><th>' + t('product') + '</th><th class="n">' + t('ordered_qty') + '</th><th class="n">' + t('received_qty') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="hint">' + t('receive_partial_hint') + '</p>' +
+      field(t('paid_now'), '<input id="r_paid" type="number" min="0" step="0.01" value="0" data-autofocus>', '', t('paid_hint'));
     modal({ title: t('receive_goods'), body: body, foot: [{ label: t('confirm_receive'), cls: 'pri', fn: function () {
       var paid = Math.min(po.total, Math.max(0, readNum($('#r_paid'))));
-      var ups = [];
+      var ups = [], short = 0;
       po.lines.forEach(function (l) {
-        SM.move(l.pid, po.loc, l.qty, 'receive', po.no, '');
+        var inp = document.querySelector('[data-rq="' + l.pid + '"]'), rem = Math.max(0, l.qty - (l.recv || 0));
+        var want = inp ? Math.min(rem, Math.max(0, readNum(inp))) : rem;
+        if (want > 0) SM.move(l.pid, po.loc, want, 'receive', po.no, '');
+        l.recv = SM.r3((l.recv || 0) + want); if (l.recv < l.qty - 1e-9) short++;
         var p = SM.prod(l.pid);
-        if (p && l.cost > 0) { var old = SM.supPrice(p, po.sup); if (old && l.cost > old + 0.001) ups.push({ n: L(p.name), old: old, c: l.cost }); SM.rememberSupCost(p, po.sup, l.cost); p.cost = l.cost; }
+        if (p && l.cost > 0 && want > 0) { var old = SM.supPrice(p, po.sup); if (old && l.cost > old + 0.001) ups.push({ n: L(p.name), old: old, c: l.cost }); SM.rememberSupCost(p, po.sup, l.cost); p.cost = l.cost; }
       });
-      po.status = 'received'; po.recvAt = Date.now(); po.paid = SM.r2(paid); var s = SM.find('suppliers', po.sup); if (s) s.balance = SM.r2(s.balance + po.total - paid);
+      var got = po.lines.reduce(function (a, l) { return a + l.cost * (l.recv || 0); }, 0);
+      if (short) { po.status = 'ordered'; po.partial = true; } else { po.status = 'received'; po.recvAt = Date.now(); }
+      po.paid = SM.r2(Math.min(paid, SM.r2(got))); var s = SM.find('suppliers', po.sup); if (s) s.balance = SM.r2(s.balance + po.total - paid);
       SM.save(); closeModal();
-      if (ups.length) toast(t('received_ok', po.no) + ' · ' + t('price_up', num(ups.length), ups[0].n, num(ups[0].old), num(ups[0].c)), 'warn');
-      else toast(t('received_ok', po.no), 'ok');
+      var base = short ? t('received_partial_ok', po.no, num(short)) : t('received_ok', po.no);
+      if (ups.length) toast(base + ' · ' + t('price_up', num(ups.length), ups[0].n, num(ups[0].old), num(ups[0].c)), 'warn');
+      else toast(base, short ? 'warn' : 'ok');
       rerender();
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }

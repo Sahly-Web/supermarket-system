@@ -293,8 +293,28 @@
     [['p3', 'expired', 6, 3], ['p14', 'expired', 2, 1], ['p10', 'damaged', 4, 2], ['p44', 'spoiled', 3.5, 4]].forEach(function (w, i) { var pr = SM.prod(w[0], d); d.waste.push({ id: 'w' + (i + 1), ts: now - w[3] * 86400e3, pid: w[0], qty: w[2], loc: 'floor', reason: w[1], cost: pr.cost, note: '' }); });
     d.seq.po = 102;
     SM.seedExp(d); d.expSeeded = true;
+    SM.seedDead(d);
     d.shortLog = SM.buildShortLog(d, 14);
     return d;
+  };
+
+  /* slow movers so the stagnant-stock report has real rows in the demo */
+  SM.seedDead = function (d) {
+    var extra = [
+      ['\u0645\u062e\u0644\u0644 \u062e\u064a\u0627\u0631 \u0666\u0668\u0660 \u062c\u0645', 'Pickled cucumbers 680 g', 'canned', 'pcs', 21, 30, false, 6, 18, 4],
+      ['\u0634\u0627\u064a \u0623\u062e\u0636\u0631 \u0661\u0660\u0660 \u0643\u064a\u0633', 'Green tea 100 bags', 'drinks', 'pcs', 54, 75, false, 3, 9, 4],
+      ['\u0633\u0645\u0646 \u0628\u0644\u062f\u064a \u0668\u0660\u0660 \u062c\u0645', 'Farm ghee 800 g', 'oils', 'pcs', 165, 215, false, 2, 6, 3],
+      ['\u0635\u0644\u0635\u0629 \u062d\u0627\u0631\u0629 \u0663\u0660\u0660 \u0645\u0644', 'Hot sauce 300 ml', 'canned', 'pcs', 12, 19, false, 5, 12, 4]
+    ];
+    extra.forEach(function (p, i) {
+      var dup = false;
+      d.products.forEach(function (x) { if (x.name && x.name[0] === p[0]) dup = true; });
+      if (dup) return;
+      var id = 'p' + (++d.seq.prod);
+      d.products.push({ id: id, code: SM.ean13('622' + String(700000000 + i * 9173).slice(-9)), name: [p[0], p[1]], cat: p[2], unit: p[3], cost: p[4], price: p[5], tax: !!p[6], min: p[9], minF: Math.max(2, Math.round(p[9] * 0.5)), minR: Math.max(4, p[9]), sup: 's' + (SUPCAT[p[2]] + 1), active: true });
+      d.stock[id] = { floor: p[7], room: p[8] };
+    });
+    d.deadSeeded = true;
   };
 
   /* ---------- store ---------- */
@@ -304,7 +324,8 @@
     try { var raw = localStorage.getItem(LS_DB); if (raw) { SM.load.mirrored = true; db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else { if (!db.waste) db.waste = [];
           db.products.forEach(function (p) { if (p.minF == null) p.minF = Math.max(1, Math.round((p.min || 0) / 2)); if (p.minR == null) p.minR = (p.min || 0); });
           if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14);
-          if (!db.expSeeded) { SM.seedExp(db); db.expSeeded = true; } } } } catch (e) { db = null; }
+          if (!db.expSeeded) { SM.seedExp(db); db.expSeeded = true; }
+          if (!db.deadSeeded) { SM.seedDead(db); db.deadSeeded = true; } } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };

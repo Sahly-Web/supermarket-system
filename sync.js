@@ -143,7 +143,7 @@
   function readCfg() {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(LS_CFG) || 'null'); } catch (e) {}
-    if (c && typeof c === 'object') return c;
+    if (c && typeof c === 'object' && c.token) return c;   /* a saved config wins, including one switched off */
     /* first run on a device: the shop endpoint and its shared token ship with the app */
     if (SS.defaultUrl && SS.defaultToken) return { url: SS.defaultUrl, token: SS.defaultToken, enabled: true };
     return { url: '', token: '', enabled: false };

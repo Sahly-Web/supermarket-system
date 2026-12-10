@@ -34,6 +34,7 @@
     user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>', pause: '<path d="M8 5v14M16 5v14"/>', check: '<path d="M5 12l4 4 10-10"/>',
     alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', download: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
     cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', offers: '<path d="M20 12l-8 8-9-9V4h7l10 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>', instapay: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>', credit: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    daily: '<path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-8.5-8.5-4z"/>',
     staff: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
     chev: '<path d="M9 6l6 6-6 6"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'
   };
@@ -174,7 +175,7 @@
   function readNum(el, dflt) { var v = parseFloat(digitsToLatin(el && el.value).replace(',', '.')); return isFinite(v) ? v : (dflt == null ? 0 : dflt); }
 
   /* ---------- shell ---------- */
-  var NAV = [['pos', 'nav_pos', ''], ['dash', 'nav_dash', 'canReports'], ['products', 'nav_products', ''], ['inventory', 'nav_inventory', 'canStock'], ['expiry', 'nav_expiry', 'canStock'], ['waste', 'nav_waste', 'canStock'], ['stocktake', 'nav_stocktake', 'canStock'], ['purchases', 'nav_purchases', 'canPurchases'], ['suppliers', 'nav_suppliers', 'canPurchases'], ['customers', 'nav_customers', ''], ['offers', 'nav_offers', 'canEdit'], ['sales', 'nav_sales', 'canReports'], ['shifts', 'nav_shifts', ''], ['reports', 'nav_reports', 'canReports'], ['labels', 'nav_labels', ''], ['staff', 'nav_staff', 'canSettings'], ['settings', 'nav_settings', 'canSettings']];
+  var NAV = [['pos', 'nav_pos', ''], ['dash', 'nav_dash', 'canReports'], ['products', 'nav_products', ''], ['inventory', 'nav_inventory', 'canStock'], ['expiry', 'nav_expiry', 'canStock'], ['waste', 'nav_waste', 'canStock'], ['stocktake', 'nav_stocktake', 'canStock'], ['purchases', 'nav_purchases', 'canPurchases'], ['suppliers', 'nav_suppliers', 'canPurchases'], ['customers', 'nav_customers', ''], ['offers', 'nav_offers', 'canEdit'], ['sales', 'nav_sales', 'canReports'], ['shifts', 'nav_shifts', ''], ['daily', 'nav_daily', 'canReports'], ['reports', 'nav_reports', 'canReports'], ['labels', 'nav_labels', ''], ['staff', 'nav_staff', 'canSettings'], ['settings', 'nav_settings', 'canSettings']];
   var NAVP = {}; NAV.forEach(function (n) { NAVP[n[0]] = n[2]; });
   function allowed(n) { var k = NAVP[n]; return !k || SM.can(k); }
   function homeView() { return allowed('dash') ? 'dash' : 'pos'; }
@@ -1676,6 +1677,72 @@
     var s = { id: SM.id('st', 'staff'), name: ['موظف جديد', 'New staff'], role: 'cashier', pin: '', active: true, perm: SM.rolePreset('cashier') };
     db.staff.push(s); SM.save(); toast(t('saved'), 'ok'); rerender();
   }
+
+  /* ================= DAILY WHATSAPP SUMMARY (idea 18) ================= */
+  function waDigits(v) {
+    var d = digitsToLatin(v || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.charAt(0) === '0') d = '20' + d.slice(1);
+    return d;
+  }
+  function dailyText() {
+    var ar = SM.isAr(), today = SM.agg(startOfDay(0), Date.now());
+    var sh = SM.openShift(), st = sh ? SM.shiftTotals(sh) : null;
+    var low = db.products.filter(function (p) { return p.active && SM.isLow(p); }).sort(function (a, b) { return SM.stockTotal(a.id) - SM.stockTotal(b.id); });
+    var top = Object.keys(today.byProd).map(function (k) { return [k, today.byProd[k]]; }).sort(function (x, y) { return y[1].rev - x[1].rev; }).slice(0, 5);
+    var day = SM.dateF(Date.now()), L2 = [];
+    L2.push((ar ? '📊 ملخص يوم ' : '📊 Summary for ') + day + ' — ' + L(db.settings.name));
+    L2.push((ar ? '💰 المبيعات: ' : '💰 Sales: ') + SM.moneyTxt(today.revenue) + (ar ? ' (' + num(today.orders) + ' فاتورة)' : ' (' + num(today.orders) + ' invoices)'));
+    L2.push((ar ? '👛 التحصيل: كاش ' : '👛 Collected: cash ') + SM.moneyTxt(today.pay.cash) + (ar ? ' · بطاقة ' : ' · card ') + SM.moneyTxt(today.pay.card) + (ar ? ' · محفظة ' : ' · wallet ') + SM.moneyTxt(today.pay.wallet) + (ar ? ' · إنستاباي ' : ' · InstaPay ') + SM.moneyTxt(today.pay.instapay));
+    if (top.length) {
+      L2.push(ar ? '🏆 أعلى الأصناف:' : '🏆 Top items:');
+      top.forEach(function (x, i) {
+        var p = SM.prod(x[0]); if (!p) return;
+        L2.push(num(i + 1) + ') ' + L(p.name) + ' — ' + qtyF(SM.r3(x[1].qty), p.unit) + ' ' + unitName(p.unit) + ' (' + SM.moneyTxt(x[1].rev) + ')');
+      });
+    }
+    L2.push((ar ? '⚠️ النواقص: ' : '⚠️ Low stock: ') + num(low.length) + (low.length ? (ar ? ' صنف — ' : ' items — ') + low.slice(0, 6).map(function (p) { return L(p.name); }).join(ar ? '، ' : ', ') + (low.length > 6 ? (ar ? ' وغيرهم' : ' and more') : '') : (ar ? ' مفيش' : ' none')));
+    if (st) L2.push((ar ? '🧾 كاش الدرج المتوقع: ' : '🧾 Expected cash in drawer: ') + SM.moneyTxt(st.expected) + (ar ? ' (وردية ' : ' (shift ') + num(sh.no) + ')');
+    else L2.push(ar ? '🧾 مفيش وردية مفتوحة دلوقتي' : '🧾 No shift open right now');
+    L2.push(ar ? '— اتبعت من سيستم ' + L(db.settings.name) : '— sent from ' + L(db.settings.name));
+    return L2.join('\n');
+  }
+  function waHref(txt, numv) {
+    var d = waDigits(numv == null ? db.settings.ownerWa : numv);
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent(txt);
+  }
+  V.daily = {
+    render: function () {
+      var txt = dailyText(), wa = waHref(txt);
+      return head('nav_daily', 'daily_sub', '<button class="btn ghost" data-act="refresh">' + ic('swap') + t('daily_refresh') + '</button>') +
+        '<div class="card"><p class="hint">' + t('daily_note') + '</p>' +
+        '<label class="fld"><span>' + t('daily_text') + '</span><textarea id="daily_txt" rows="14" spellcheck="false" dir="auto">' + esc(txt) + '</textarea></label>' +
+        '<div class="rowbtns"><button class="btn ghost" data-act="copy">' + ic('sales') + t('daily_copy') + '</button>' +
+        '<a class="btn pri" id="waLink" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ic('daily') + t('daily_wa') + '</a></div>' +
+        '<p class="hint">' + t('daily_wa_hint') + '</p></div>' +
+        '<div class="card">' +
+        field(t('daily_num'), '<input id="daily_num" class="ltr" inputmode="tel" autocomplete="off" placeholder="201234567890" value="' + esc(db.settings.ownerWa || '') + '">', '', t('daily_num_hint')) +
+        '<div class="rowbtns"><button class="btn pri" data-act="savenum">' + t('save') + '</button></div></div>' +
+        '<div class="card demo"><h3>' + t('demo_title') + '</h3><p>' + t('demo_long') + '</p></div>';
+    },
+    bind: function (m) {
+      var txtEl = $('#daily_txt', m), link = $('#waLink', m);
+      var sync = function () { link.setAttribute('href', waHref(txtEl.value)); };
+      txtEl.addEventListener('input', sync);
+      m.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return; var x = b.dataset.act;
+        if (x === 'copy') {
+          var v = txtEl.value;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(v).then(function () { toast(t('daily_copied'), 'ok'); }, function () { txtEl.select(); try { document.execCommand('copy'); } catch (er) {} toast(t('daily_copied'), 'ok'); });
+          } else { txtEl.select(); try { document.execCommand('copy'); } catch (er) {} toast(t('daily_copied'), 'ok'); }
+        } else if (x === 'refresh') { rerender(); }
+        else if (x === 'savenum') {
+          db.settings.ownerWa = waDigits($('#daily_num', m).value); SM.save(); toast(t('saved'), 'ok'); rerender();
+        }
+      });
+    }
+  };
 
   /* ================= WASTE / DAMAGED & EXPIRED (توالف) ================= */
   function expBadge(d) {

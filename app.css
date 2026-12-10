@@ -406,3 +406,7 @@ body[data-cost="0"] .costonly{display:none}
 /* ---------- daily whatsapp summary (idea 18) ---------- */
 #daily_txt{width:100%;min-height:240px;font-family:inherit;font-size:14.5px;line-height:1.7;padding:12px 14px;border:1.5px solid var(--hair);border-radius:12px;background:#fff;color:var(--navy);resize:vertical}
 #daily_txt:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(13,59,102,.12)}
+
+/* ---------- weight label (idea 20) ---------- */
+.lbl .wlw{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:.92em}
+.lbl .wlw b{font-weight:800}

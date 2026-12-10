@@ -635,7 +635,8 @@
             esc(x.cust) + (x.phone ? '<div class="sub" dir="ltr">' + esc(x.phone) + '</div>' : ''),
             esc(x.zoneName || '-'), money(x.fee || 0), money(x.total || 0), esc(x.courier || '-'), dStat(x.status),
             (x.status === 'done' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="done">' + A('تم', 'Done') + '</button>') +
-            (x.status === 'back' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="back">' + A('مرتجع', 'Return') + '</button>')];
+            (x.status === 'back' ? '<div class="sub">' + esc(backLabel(x.backReason)) + '</div>' : '<button class="btn ghost sm" data-x3="dlback" data-id="' + x.id + '">' + A('مرتجع', 'Return') + '</button>') +
+            (x.phone ? '<button class="btn ghost sm" data-x3="dlwa" data-id="' + x.id + '">' + A('واتساب', 'WhatsApp') + '</button>' : '')];
         }), { empty: A('مفيش توصيلات النهاردة', 'No deliveries today') }) + '</div>';
   }
   function zonesCard() {
@@ -802,6 +803,85 @@
     return '<div class="hint">' + A('مواعيد النهاردة', "Today's slots") + ': ' + keys.map(function (k) { return esc(k) + ' ' + num(by[k]); }).join(' · ') + '</div>';
   }
 
+  /* ================= 133: waste holding bin before disposal ================= */
+  function backLabel(k) { var i; for (i = 0; i < BACKR.length; i++) if (BACKR[i][0] === k) return BACKR[i][1]; return k || ''; }
+  function heldWaste() {
+    (DB().waste || []).forEach(function (w, i) { if (!w.id) w.id = 'wauto' + i; });
+    var from = Date.now() - 60 * 86400e3;
+    return (DB().waste || []).filter(function (w) { return !w.dumped && w.ts >= from; });
+  }
+  function binCard() {
+    var held = heldWaste().slice().sort(function (a, b) { return b.ts - a.ts; });
+    var val = held.reduce(function (a, w) { var p = SM.prod(w.pid); return a + w.qty * (w.cost || (p ? SM.costOf(p) : 0)); }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('سلة التالف — حجز قبل الإعدام', 'Waste bin — held before disposal') + '</h3>' + badge(money(SM.r2(val)), val ? 'warn' : 'ok') + '</div>' +
+      '<p class="hint">' + A('التالف مبيتباعش وميرجعش للرف. بيتحجز هنا لحد ما يتعدم، ووقتها بنسجل الإعدام بورقة بتتوقع. ده المكان المنفصل للتالف.', 'Damaged goods never go back on the shelf. They wait here until they are destroyed, and the disposal is signed off on paper. This is the separate waste place.') + '</p>' +
+      '<div class="inrow"><button class="btn ghost" data-x3="wslip">' + ic('print') + A('اطبع ورقة إعدام', 'Print disposal slip') + '</button>' +
+      (held.length ? '<button class="btn danger" data-x3="wdumpall">' + ic('trash') + A('أعدم الكل', 'Dispose all') + '</button>' : '') + '</div>' +
+      table([{ h: t('date') }, { h: t('product') }, { h: t('location') }, { h: t('qty'), c: 'n' }, { h: t('reason') }, { h: A('القيمة', 'Value'), c: 'n' }, { h: '', c: 'act' }],
+        held.slice(0, 40).map(function (w) {
+          var p = SM.prod(w.pid);
+          return [esc(SM.dtF(w.ts)), p ? pname(p) : '-', esc(SM.locName(w.loc)), qtyS(w.qty), badge(t('wr_' + w.reason), 'warn'),
+            money(SM.r2(w.qty * (w.cost || (p ? SM.costOf(p) : 0)))), '<button class="btn ghost sm" data-x3="wdump" data-id="' + w.id + '">' + A('أُعدم', 'Disposed') + '</button>'];
+        }), { empty: A('السلة فاضية — مفيش تالف محجوز', 'Bin is empty — nothing held') }) + '</div>';
+  }
+  function printWasteSlip() {
+    var held = heldWaste(), val = held.reduce(function (a, w) { var p = SM.prod(w.pid); return a + w.qty * (w.cost || (p ? SM.costOf(p) : 0)); }, 0);
+    X.pfOpen(A('ورقة إعدام تالف', 'Waste disposal slip'), function () {
+      return '<h2 style="margin:0 0 4px">' + A('ورقة إعدام تالف', 'Waste disposal slip') + '</h2>' +
+        '<div style="color:#555;font-size:13px;margin-bottom:10px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+        [A('التاريخ', 'Date'), t('product'), t('qty'), A('السبب', 'Reason'), A('القيمة', 'Value')].map(function (h) { return '<th style="text-align:start;border-bottom:1px solid #ccc;padding:4px">' + h + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + held.map(function (w) {
+          var p = SM.prod(w.pid);
+          return '<tr>' + [esc(SM.dtF(w.ts)), p ? pname(p) : '-', qtyS(w.qty), esc(t('wr_' + w.reason)), money(SM.r2(w.qty * (w.cost || (p ? SM.costOf(p) : 0))))].map(function (c) { return '<td style="border-bottom:1px solid #eee;padding:4px">' + c + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>' +
+        '<div style="margin-top:10px;font-size:14px">' + A('إجمالي القيمة المعدومة', 'Total value destroyed') + ': <b>' + money(SM.r2(val)) + '</b></div>' +
+        '<div style="margin-top:26px;display:flex;gap:40px;font-size:13px"><div>' + A('المسؤول', 'Supervisor') + ': ______________</div><div>' + A('الشاهد', 'Witness') + ': ______________</div></div>';
+    }, { start: 'a4' });
+  }
+  function dumpWaste(id) {
+    var w = (DB().waste || []).filter(function (x) { return x.id === id; })[0];
+    if (!w) return;
+    w.dumped = Date.now(); SM.save(); toast(A('تم تسجيل الإعدام', 'Disposal recorded'), 'ok'); rerender();
+  }
+  function dumpAllWaste() {
+    var n = 0; heldWaste().forEach(function (w) { w.dumped = Date.now(); n++; });
+    SM.save(); toast(num(n) + ' ' + A('صنف اتعدم', 'items disposed'), 'ok'); rerender();
+  }
+  var oldWaste2 = V.waste.render;
+  V.waste.render = function () { return oldWaste2.apply(this, arguments) + binCard(); };
+
+  /* ================= 108: returned delivery with a reason ================= */
+  var BACKR = [['refused', A('العميل رفض', 'Customer refused')], ['wrongaddr', A('العنوان غلط', 'Wrong address')], ['noanswer', A('مردش', 'No answer')], ['damaged', A('وصل تالف', 'Arrived damaged')]];
+  function backReasonForm(id) {
+    var x = dList().filter(function (y) { return y.id === id; })[0];
+    if (!x) return;
+    X.modal({
+      title: A('توصيل مرتجع', 'Returned delivery') + ' ' + x.no,
+      body: '<div class="grid2">' + X.field(A('السبب', 'Reason'), '<select id="br_r">' + BACKR.map(function (r) { return '<option value="' + r[0] + '">' + esc(r[1]) + '</option>'; }).join('') + '</select>') +
+        X.field(A('ملاحظة', 'Note'), '<input id="br_n" maxlength="80">', 'full') + '</div>',
+      foot: [{ label: t('cancel'), cls: 'ghost pri', fn: function () { X.closeModal && X.closeModal(); } },
+        { label: A('سجّل المرتجع', 'Record return'), cls: 'danger', fn: function () {
+          var r = document.getElementById('br_r'), n = document.getElementById('br_n');
+          x.status = 'back'; x.backReason = r ? r.value : ''; x.backNote = n ? n.value : ''; x.backAt = Date.now();
+          SM.save(); toast(A('اتسجل المرتجع', 'Return recorded'), 'ok');
+          if (X.closeModal) X.closeModal(); else { var cb = document.querySelector('.modal .x'); if (cb) cb.click(); }
+          rerender();
+        } }]
+    });
+  }
+  /* ================= 113: WhatsApp order confirmation ================= */
+  function waConfirm(id) {
+    var x = dList().filter(function (y) { return y.id === id; })[0];
+    if (!x) return;
+    var shop = L(DB().settings.name), sum = SM.r2((x.total || 0) + (x.fee || 0));
+    var txt = A(
+      'أهلاً ' + x.cust + '،\nطلبك ' + x.no + ' من ' + shop + ' جاهز.\nالإجمالي: ' + SM.moneyTxt(x.total || 0) + '\nالتوصيل (' + (x.zoneName || '-') + '): ' + SM.moneyTxt(x.fee || 0) + '\nالمطلوب: ' + SM.moneyTxt(sum) + '\nالمندوب: ' + (x.courier || '-') + '\nشكراً ليك.',
+      'Hello ' + x.cust + ',\nyour order ' + x.no + ' from ' + shop + ' is ready.\nTotal: ' + SM.moneyTxt(x.total || 0) + '\nDelivery (' + (x.zoneName || '-') + '): ' + SM.moneyTxt(x.fee || 0) + '\nTo pay: ' + SM.moneyTxt(sum) + '\nCourier: ' + (x.courier || '-') + '\nThank you.');
+    if (!x.phone) { toast(A('مفيش رقم تليفون للعميل', 'No phone for this customer'), 'warn'); return; }
+    window.open(X.waHref(txt, x.phone), '_blank');
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -833,6 +913,11 @@
     if (act === 'dcsave') { var pe = document.getElementById('dc_pct'); DB().settings.deliveryComm = Math.max(0, Math.min(50, X.readNum(pe) || 0)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
     if (act === 'shprint') { printHandover(); e.preventDefault(); return; }
+    if (act === 'wslip') { printWasteSlip(); e.preventDefault(); return; }
+    if (act === 'wdump') { dumpWaste(id); e.preventDefault(); return; }
+    if (act === 'wdumpall') { dumpAllWaste(); e.preventDefault(); return; }
+    if (act === 'dlback') { backReasonForm(id); e.preventDefault(); return; }
+    if (act === 'dlwa') { waConfirm(id); e.preventDefault(); return; }
     if (act === 'wclaim') { printClaim(id); e.preventDefault(); return; }
     if (act === 'psprint') {
       var sel = document.getElementById('ps_v'); if (!sel) return;
@@ -847,7 +932,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 10, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 11, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

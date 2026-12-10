@@ -492,8 +492,32 @@
       var meta = [[t('cashier'), esc(L(s.cashier))]];
       if (s.cust) meta.push([t('customer'), custName(s.cust)]);
       var ret = SM.saleReturned(s); if (ret > 0) meta.push([t('returned'), money(ret)]);
-      return docHTML({ title: thermal ? t('doc_receipt') : t('doc_invoice'), no: s.no, ts: s.ts, meta: meta, cols: cols, rows: rows, totals: tot, barcode: s.no, foot: esc(L(db.settings.footer)) });
+      var head = thermal ? t('doc_receipt') : (db.settings.taxNo ? t('doc_tax_invoice') : t('doc_invoice'));
+      return docHTML({ title: head, no: s.no, ts: s.ts, meta: meta, cols: cols, rows: rows, totals: tot, barcode: s.no, foot: esc(L(db.settings.footer)) });
     };
+  }
+  /* idea 25: the drawer is kicked by the receipt printer, so opening it means sending a print job.
+     The slip is tiny on purpose; a printer set to open the drawer on print opens it here. */
+  function drawerOpen() {
+    SM.audit('drawer', L(db.settings.name));
+    SM.save();
+    pfOpen(t('drawer_title'), function () {
+      return '<div class="dhead"><div class="biz"><div class="nm">' + esc(L(db.settings.name)) + '</div></div>' +
+        '<div class="dno"><div class="dtitle">' + t('drawer_title') + '</div><div class="sm">' + esc(SM.dtF(Date.now())) + '</div></div></div>' +
+        '<p class="hint">' + t('drawer_slip') + '</p>';
+    }, { noLang: true, kind: 'doc', start: 't80', formats: [FMTS[2], FMTS[3]] });
+  }
+  /* idea 26: the customer's invoice as a WhatsApp message */
+  function saleWaText(s) {
+    var ar = SM.isAr(), L2 = [];
+    L2.push(t('wa_inv_head', L(db.settings.name), s.no));
+    L2.push(SM.dateF(s.ts) + ' ' + SM.timeF(s.ts));
+    s.lines.forEach(function (l) { L2.push('• ' + L(l.name) + ' — ' + qtyF(l.qty, l.unit) + ' ' + unitName(l.unit) + ' — ' + SM.moneyTxt(l.amt)); });
+    if (s.cd > 0) L2.push(t('discount') + ': -' + SM.moneyTxt(s.cd));
+    L2.push(t('total') + ': ' + SM.moneyTxt(s.total));
+    if (s.tax > 0) L2.push(t('vat_incl', num(db.settings.vat) + '%') + ': ' + SM.moneyTxt(s.tax));
+    L2.push(t('wa_inv_foot', L(db.settings.name)));
+    return L2.join('\n');
   }
   function printSale(s, fmt) { pfOpen(s.no, saleDocBuilder(s), { start: fmt || db.settings.fmt }); }
   function returnDocBuilder(r) {
@@ -1513,7 +1537,10 @@
       table([{ h: t('item') }, { h: t('qty'), c: 'n' }, { h: t('price'), c: 'n' }, { h: t('disc'), c: 'n' }, { h: t('amount'), c: 'n' }, { h: t('returned'), c: 'n' }], s.lines.map(function (l) { return [saleLineName(l) + '<div class="sub cd">' + esc(l.code) + '</div>', qtyF(l.qty, l.unit), money(l.price), l.disc ? num(l.disc) + '%' : '-', money(l.net), qtyS(soldReturnedQty(s, l.pid))]; })) +
       '<div class="invtot"><div><span>' + t('subtotal') + '</span><b>' + money(s.sub) + '</b></div>' + (s.cd ? '<div><span>' + t('discount') + '</span><b>-' + money(s.cd) + '</b></div>' : '') + '<div><span>' + t('vat_incl', num(db.settings.vat) + '%') + '</span><b>' + money(s.tax) + '</b></div><div class="big"><span>' + t('total') + '</span><b>' + money(s.total) + '</b></div>' +
       Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(function (k) { return '<div><span>' + payLabel(k) + '</span><b>' + money(s.pay[k]) + '</b></div>'; }).join('') + (s.change ? '<div><span>' + t('change') + '</span><b>' + money(s.change) + '</b></div>' : '') + (ret ? '<div class="neg"><span>' + t('returned') + '</span><b>' + money(ret) + '</b></div>' : '') + '</div>' + printButtons(s.id);
+    var cu = s.cust ? SM.find('customers', s.cust) : null;
     var vfoot = s.status === 'void' ? [{ label: t('voided_badge'), cls: 'ghost', fn: function () { closeModal(); } }] : [{ label: ic('trash') + t('return_items'), cls: 'ghost', fn: function () { closeModal(); returnForm(s); } }, { label: t('void_inv'), cls: 'ghost', fn: function () { closeModal(); voidForm(s); } }];
+    if (cu && cu.phone) vfoot.unshift({ label: t('wa_send'), cls: 'ghost', fn: function () { window.open(waHref(saleWaText(s), cu.phone), '_blank'); } });
+    else vfoot.unshift({ label: t('wa_send'), cls: 'ghost', fn: function () { toast(t('wa_need_phone'), 'warn'); } });
     modal({ title: t('invoice') + ' <span class="ltr">' + esc(s.no) + '</span>', wide: true, body: body, foot: vfoot.concat([{ label: t('close'), cls: 'ghost', fn: closeModal }]), onOpen: function (el) { bindPrintButtons(el, function () { return function (f) { printSale(s, f); }; }); } });
   }
   function voidForm(s) {
@@ -2031,7 +2058,7 @@
         '<div class="pos-l"><div class="scanrow">' + ic('labels') + '<input id="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('scan_ph')) + '" aria-label="' + esc(t('scan_ph')) + '" data-noenter><kbd class="hide-s">F2</kbd></div><div class="scanmsg" id="scanmsg" role="alert"></div><div class="pickres" id="sres" hidden></div>' +
         '<div class="chips scroll" role="group" aria-label="' + esc(t('category')) + '"><button class="chip' + (!S.cat ? ' on' : '') + '" data-cat="">' + t('all_cats') + '</button>' + SM.CATS.map(function (c) { return '<button class="chip' + (S.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '">' + c[SM.isAr() ? 1 : 2] + '</button>'; }).join('') + '</div><div class="tiles">' + tiles + '</div></div>' +
         '<aside class="pos-r"><div class="cart-h"><button type="button" class="btn ghost sm" id="custbtn"></button><select id="tiersel" class="tiersel" aria-label="' + esc(t('tier_label')) + '"><option value="">' + t('tier_retail') + '</option>' + SM.tierDefs().map(function (x) { return '<option value="' + x.id + '">' + esc(L(x.name)) + '</option>'; }).join('') + '</select><button type="button" class="btn ghost sm" id="parkbtn">' + ic('pause') + t('hold') + '<span class="pn"></span></button><button type="button" class="btn ghost sm" id="clearbtn">' + ic('trash') + t('clear') + '</button></div><div class="cartlines" id="cartlines"></div>' +
-        '<div class="cart-f"><div class="ctot" id="ctot"></div><div class="cart-b"><button type="button" class="btn ghost" id="discbtn">% ' + t('discount') + ' <kbd>F4</kbd></button><button type="button" class="btn pri big" id="paybtn" disabled>' + t('pay') + ' <span id="paytot"></span> <kbd>F9</kbd></button></div></div></aside></div>';
+        '<div class="cart-f"><div class="ctot" id="ctot"></div><div class="cart-b"><button type="button" class="btn ghost" id="drawerbtn" title="' + esc(t('drawer_hint')) + '">' + ic('box') + ' ' + t('drawer_btn') + '</button><button type="button" class="btn ghost" id="discbtn">% ' + t('discount') + ' <kbd>F4</kbd></button><button type="button" class="btn pri big" id="paybtn" disabled>' + t('pay') + ' <span id="paytot"></span> <kbd>F9</kbd></button></div></div></aside></div>';
     },
     bind: function (m) {
       drawCart(); if (posMsg) setMsg(posMsg.k, posMsg.t);
@@ -2061,6 +2088,7 @@
       });
       m.addEventListener('change', function (e) { var qi = e.target.closest('[data-qi]'); if (!qi) return; var i = +qi.closest('.cl').dataset.i, v = readNum(qi); setQty(i, v); focusScan(); });
       m.addEventListener('keydown', function (e) { if (e.target.matches('[data-qi]') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+      $('#drawerbtn', m).addEventListener('click', drawerOpen);
       $('#paybtn', m).addEventListener('click', payForm); $('#discbtn', m).addEventListener('click', discountForm); $('#custbtn', m).addEventListener('click', custPicker); $('#tiersel', m).addEventListener('change', function (e) { cart.tier = e.target.value || ''; drawCart(); });
       $('#clearbtn', m).addEventListener('click', function () { if (!cart.lines.length) return; confirmBox(t('clear_cart_confirm'), function () { cart.lines = []; cart.disc = { type: 'pct', v: 0 }; cart.cust = null; cart.sel = -1; drawCart(); }, { danger: true, yes: t('clear') }); });
       $('#parkbtn', m).addEventListener('click', parkMenu);

@@ -228,7 +228,7 @@
   if (SS) SS.on(paintSync);
   function syncSettings() {
     var c = SS ? SS.config() : { url: '', token: '', enabled: false };
-    var body = field(t('sync_url'), '<input id="sy_u" class="ltr" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(c.url || '') + '">', 'full', t('sync_hint')) +
+    var body = field(t('sync_url'), '<input id="sy_u" class="ltr" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(c.url || (SS && SS.defaultUrl) || '') + '">', 'full', t('sync_hint')) +
       field(t('sync_token'), '<input id="sy_t" class="ltr" dir="ltr" value="' + esc(c.token || '') + '">', 'full', t('sync_token_hint')) +
       '<div class="hint">' + (c.enabled ? t('sync_on') : t('sync_off')) + '</div><div class="formerr" id="ferr" role="alert"></div>';
     var foot = [{ label: t('sync_save'), cls: 'pri', fn: save }];
@@ -248,6 +248,20 @@
       SS.flush().then(function () { return SS.pull(); });
     }
   }
+  /* one-tap setup: #pair=CODE is exchanged once for the sync token */
+  (function pairFromLink() {
+    var m = /[#&]pair=([A-Za-z0-9]{6,12})/.exec(location.hash || '');
+    if (!m || !SS || !SS.defaultUrl) return;
+    var code = m[1];
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    fetch(SS.defaultUrl + '?pair=' + encodeURIComponent(code), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || res.ok !== true || !res.token) { toast(t('pair_bad'), 'warn'); return; }
+      SS.setConfig({ url: SS.defaultUrl, token: res.token, enabled: true });
+      if (SS.start) SS.start(SM.db());
+      toast(t('pair_ok'));
+      SS.flush().then(function () { return SS.pull(); });
+    }).catch(function () { toast(t('pair_bad'), 'warn'); });
+  })();
   document.addEventListener('click', function (e) {
     var c = e.target && e.target.closest ? e.target.closest('#syncChip') : null;
     if (c) syncSettings();

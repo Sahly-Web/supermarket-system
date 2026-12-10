@@ -102,6 +102,20 @@
     return base12 + ((10 - s % 10) % 10);
   };
 
+  /* ---------- weighed-item barcode (idea 20): 29 + item(5) + grams(5) + check ---------- */
+  SM.wItem = function (p) { var n = parseInt(String(p.id).replace(/\D/g, ''), 10) || 0; return ('00000' + (n % 100000)).slice(-5); };
+  SM.wCode = function (p, grams) {
+    var g = Math.max(0, Math.min(99999, Math.round(+grams || 0)));
+    return SM.ean13('29' + SM.wItem(p) + ('00000' + g).slice(-5));
+  };
+  SM.wParse = function (code) {
+    var s = String(code || '');
+    if (s.length !== 13 || s.slice(0, 2) !== '29' || SM.ean13(s.slice(0, 12)) !== s) return null;
+    var item = s.slice(2, 7), g = parseInt(s.slice(7, 12), 10), out = null;
+    db.products.forEach(function (p) { if (!out && p.unit === 'kg' && SM.wItem(p) === item) out = p; });
+    return out ? { p: out, grams: g, kg: SM.r3(g / 1000) } : null;
+  };
+
   /* ---------- seeded data ---------- */
   function rng(seed) { var a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 

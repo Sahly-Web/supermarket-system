@@ -11,9 +11,9 @@
   var LS_MIRROR = 'sahly-super-v1';              /* same key core.js already writes */
   var LS_CFG = 'sahly-super-sync';
   var MIRROR_LIMIT = 3.2 * 1024 * 1024;          /* keep the synchronous mirror well under quota */
-  var COLLS = ['products', 'customers', 'suppliers', 'sales', 'returns', 'pos', 'waste', 'stocktakes', 'shifts', 'cashmoves', 'parked', 'moves'];
+  var COLLS = ['products', 'customers', 'suppliers', 'sales', 'returns', 'pos', 'waste', 'stocktakes', 'shifts', 'cashmoves', 'parked', 'moves', 'offers', 'credits', 'priceLog', 'staff'];
   var MAPS = ['stock', 'shortLog'];
-  var SINGLE = ['settings'];
+  var SINGLE = ['settings', 'seq'];
 
   var idb = null, cfg = null, hashes = {}, dirty = false, saving = false, pushing = false;
   var meta = { device: null, lastPull: 0, lastPush: 0, pending: 0, lastError: '', online: true };
@@ -31,19 +31,22 @@
   function emit() { listeners.forEach(function (fn) { try { fn(SS.status()); } catch (e) {} }); }
 
   /* ---------- flatten the document into addressable records ---------- */
+  /* demo rows are namespaced so the shop's real records never mix with the
+     seeded demo ones in the same sheet. */
+  function demoPre(db) { return (db && db.settings && db.settings.demoMode === false) ? '' : 'demo.'; }
   function records(db) {
-    var out = [];
+    var out = [], pre = demoPre(db);
     COLLS.forEach(function (c) {
       (db[c] || []).forEach(function (row) {
         if (!row || !row.id) return;
-        out.push({ coll: c, id: String(row.id), data: row });
+        out.push({ coll: pre + c, id: String(row.id), data: row });
       });
     });
     MAPS.forEach(function (c) {
       var m = db[c] || {};
-      Object.keys(m).forEach(function (k) { out.push({ coll: c, id: String(k), data: m[k] }); });
+      Object.keys(m).forEach(function (k) { out.push({ coll: pre + c, id: String(k), data: m[k] }); });
     });
-    SINGLE.forEach(function (c) { if (db[c]) out.push({ coll: c, id: 'main', data: db[c] }); });
+    SINGLE.forEach(function (c) { if (db[c]) out.push({ coll: pre + c, id: 'main', data: db[c] }); });
     return out;
   }
 
@@ -140,9 +143,13 @@
   function readCfg() {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(LS_CFG) || 'null'); } catch (e) {}
-    return c && typeof c === 'object' ? c : { url: '', token: '', enabled: false };
+    if (c && typeof c === 'object') return c;
+    /* first run on a device: the shop endpoint and its shared token ship with the app */
+    if (SS.defaultUrl && SS.defaultToken) return { url: SS.defaultUrl, token: SS.defaultToken, enabled: true };
+    return { url: '', token: '', enabled: false };
   }
   SS.defaultUrl = 'https://script.google.com/macros/s/AKfycbzzrpYPi7JXR3JNeCf8GB8RjH82SNYVPC2pHxUmoTLhB-id_bL3rjU-hIAf0MbnUGIdfQ/exec';
+  SS.defaultToken = 'zfMGUK19UyCp7MDxTl8qqvtjFy0-Nqgj';
 
   SS.setConfig = function (c) {
     cfg = { url: String(c.url || '').trim(), token: String(c.token || '').trim(), enabled: !!c.enabled };

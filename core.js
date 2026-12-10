@@ -507,6 +507,9 @@
     if (d.settings.ownerWa == null) d.settings.ownerWa = '';
     if (d.settings.demoMode == null) d.settings.demoMode = true;
     if (!d.audit) d.audit = [];
+    if (!d.supPays) d.supPays = [];
+    if (!d.supRet) d.supRet = [];
+    if (!d.custOrders) d.custOrders = [];
     if (d.settings.maxDisc == null) d.settings.maxDisc = 0;
     if (d.settings.lockMin == null) d.settings.lockMin = 3;
     if (d.settings.taxNo == null) d.settings.taxNo = '';

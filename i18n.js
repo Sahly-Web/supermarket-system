@@ -1497,6 +1497,118 @@ SM.D = {
 "العرض بيتطبق لوحده في الكاشير بين تاريخ البداية والنهاية، وبعد النهاية السعر بيرجع طبيعي. خصم الكاشير اليدوي بيلغي عرض الفاتورة.",
 "An offer applies by itself at the POS between its start and end dates; after the end date the price returns to normal. A manual cashier discount replaces an invoice offer."
 ],
+"bulk_btn": [
+"تعديل أسعار جماعي",
+"Bulk price edit"
+],
+"plog_btn": [
+"سجل الأسعار",
+"Price log"
+],
+"bulk_dir": [
+"الاتجاه",
+"Direction"
+],
+"bulk_up": [
+"زيادة",
+"Increase"
+],
+"bulk_down": [
+"تخفيض",
+"Decrease"
+],
+"bulk_pct": [
+"النسبة %",
+"Percent %"
+],
+"bulk_round": [
+"التقريب",
+"Rounding"
+],
+"bulk_r25": [
+"لأقرب ربع جنيه",
+"To nearest 0.25"
+],
+"bulk_r50": [
+"لأقرب نص جنيه",
+"To nearest 0.50"
+],
+"bulk_r1": [
+"لأقرب جنيه",
+"To nearest 1"
+],
+"bulk_r0": [
+"من غير تقريب",
+"No rounding"
+],
+"bulk_count": [
+"هيتغير سعر {0} صنف",
+"{0} products will change"
+],
+"bulk_below": [
+"{0} منهم أقل من التكلفة",
+"{0} of them fall below cost"
+],
+"bulk_more": [
+"و {0} أصناف تانية",
+"and {0} more"
+],
+"bulk_apply": [
+"طبّق على الكل",
+"Apply to all"
+],
+"bulk_done": [
+"اتغير سعر {0} صنف واتسجل في سجل الأسعار",
+"{0} prices changed and logged"
+],
+"bulk_undo": [
+"تراجع عن آخر تعديل جماعي",
+"Undo last bulk edit"
+],
+"bulk_undo_confirm": [
+"هيرجّع سعر {0} صنف زي ما كان. متأكد؟",
+"This restores {0} prices. Sure?"
+],
+"bulk_undone": [
+"اتّرجع سعر {0} صنف",
+"{0} prices restored"
+],
+"plog_when": [
+"امتى",
+"When"
+],
+"plog_who": [
+"مين",
+"Who"
+],
+"plog_old": [
+"السعر قبل",
+"Before"
+],
+"plog_new": [
+"السعر بعد",
+"After"
+],
+"plog_via": [
+"من فين",
+"Source"
+],
+"plog_via_bulk": [
+"تعديل جماعي",
+"Bulk edit"
+],
+"plog_via_edit": [
+"تعديل صنف",
+"Item edit"
+],
+"plog_via_undo": [
+"تراجع",
+"Undo"
+],
+"plog_empty": [
+"لسه ما فيش تعديلات أسعار",
+"No price changes yet"
+],
 "pay_state_paid": [
 "مدفوعة بالكامل",
 "Fully paid"

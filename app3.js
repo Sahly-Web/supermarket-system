@@ -1155,6 +1155,46 @@
   var oldSet12 = V.settings.render;
   V.settings.render = function () { return oldSet12.apply(this, arguments) + uiCard(); };
 
+  /* ================= 44 + 112: hold stock for a customer or an online order ================= */
+  function resList() { var d = DB(); d.reserves = d.reserves || []; return d.reserves; }
+  function resCard() {
+    var rows = resList().filter(function (x) { return x.status === 'held'; }).slice().reverse();
+    var units = rows.reduce(function (a, x) { return a + (x.qty || 0); }, 0);
+    var custs = DB().customers.slice(0, 60), prods = DB().products.filter(function (p) { return p.active !== false; });
+    var orders = todayDeliveries().filter(function (x) { return x.status !== 'back'; });
+    return '<div class="card"><div class="cardhead"><h3>' + A('حجز بضاعة لعميل أو طلب', 'Hold stock for a customer or order') + '</h3>' + badge(num(rows.length) + ' ' + A('حجز', 'holds'), rows.length ? 'warn' : '') + '</div>' +
+      '<p class="hint">' + A('لما عميل يحجز صنف أو يطلب أونلاين، احجزه هنا عشان الرف ما يبيعهوش لحد تاني. اللي محجوز مبيتحركش من المخزون لحد ما يتم البيع أو يتلغي.', 'When a customer reserves an item or orders online, hold it here so the shelf does not sell it to someone else. A hold is released when it is sold or cancelled.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('العميل', 'Customer') + '</span><select id="rs_c"><option value="">' + A('بدون عميل', 'no customer') + '</option>' + custs.map(function (c) { return '<option value="' + c.id + '">' + esc(L(c.name)) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('الطلب الأونلاين', 'Online order') + '</span><select id="rs_o"><option value="">' + A('مش طلب أونلاين', 'not an online order') + '</option>' + orders.map(function (o) { return '<option value="' + o.id + '">' + esc(o.no) + ' — ' + esc(o.cust) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="rs_p">' + prods.map(function (p) { return '<option value="' + p.id + '">' + esc(L(p.name)) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('الكمية', 'Qty') + '</span><input id="rs_q" type="number" min="0.25" step="0.25" placeholder="1"></label>' +
+      '<button class="btn pri" data-x3="resadd">' + ic('plus') + A('احجز', 'Hold') + '</button></div>' +
+      '<div class="kpis">' + kpi(A('حجوزات شغالة', 'Active holds'), num(rows.length), num(SM.r3(units)) + ' ' + A('وحدة', 'units')) +
+      kpi(A('قيمة المحجوز', 'Held value'), money(SM.r2(rows.reduce(function (a, x) { var p = SM.prod(x.pid); return a + x.qty * (p ? SM.unitPrice(p, '') : 0); }, 0))), '') + '</div>' +
+      table([{ h: t('date') }, { h: t('product') }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('لمين', 'For') }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
+        rows.map(function (x) {
+          var p = SM.prod(x.pid), c = x.cust ? SM.find('customers', x.cust) : null, o = x.order ? dList().filter(function (y) { return y.id === x.order; })[0] : null;
+          var who = o ? A('طلب ', 'order ') + o.no : (c ? L(c.name) : A('بدون عميل', 'no customer'));
+          return [esc(SM.dtF(x.ts)), p ? pname(p) : '-', qtyS(x.qty), esc(who), badge(A('محجوز', 'held'), 'warn'),
+            '<button class="btn ghost sm" data-x3="resdone" data-id="' + x.id + '">' + A('تم البيع', 'Sold') + '</button>' +
+            '<button class="btn ghost sm" data-x3="rescancel" data-id="' + x.id + '">' + A('إلغاء', 'Cancel') + '</button>'];
+        }), { empty: A('مفيش حجوزات شغالة', 'No active holds') }) + '</div>';
+  }
+  function resAdd() {
+    var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+    var pid = g('rs_p'), q = X.readNum(document.getElementById('rs_q'));
+    if (!pid || !(q > 0)) { toast(A('اختار صنف واكتب كمية', 'Pick an item and a quantity'), 'warn'); return; }
+    var d = DB(); d.seq.rs = (d.seq.rs || 0) + 1;
+    resList().push({ id: 'rs' + d.seq.rs, ts: Date.now(), pid: pid, qty: q, cust: g('rs_c'), order: g('rs_o'), status: 'held' });
+    SM.save(); toast(A('اتحجز', 'Held'), 'ok'); rerender();
+  }
+  function resSet(id, st) {
+    var r = resList().filter(function (x) { return x.id === id; })[0]; if (!r) return;
+    r.status = st; r.closedAt = Date.now(); SM.save(); toast(A(st === 'sold' ? 'اتسجل البيع' : 'اتلغى الحجز', st === 'sold' ? 'Marked sold' : 'Hold cancelled'), 'ok'); rerender();
+  }
+  var oldSales13 = V.sales.render;
+  V.sales.render = function () { return oldSales13.apply(this, arguments) + resCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1188,6 +1228,9 @@
     if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
     if (act === 'trimcalc') { trimCalc(); e.preventDefault(); return; }
     if (act === 'dlfilter') { DLFILTER = id || 'all'; rerender(); e.preventDefault(); return; }
+    if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
+    if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
+    if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
     if (act === 'uisave') {
       var f = document.getElementById('ui_font'), dk = document.getElementById('ui_dark');
       DB().settings.uiFont = f ? f.value : 'md'; DB().settings.dark = dk ? dk.value === '1' : false;
@@ -1221,7 +1264,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 16, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 17, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

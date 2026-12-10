@@ -2021,6 +2021,10 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"carton_word": [
+"كرتونة",
+"carton"
+],
 "price_up_short": [
 "أعلى من آخر سعر",
 "Above last price"

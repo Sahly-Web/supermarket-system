@@ -1298,9 +1298,9 @@
   var oldPur14 = V.purchases.render;
   V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard() + transitCard(); };
   var oldStaff3 = V.staff.render;
-  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard(); };
+  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard(); };
   var oldShifts3 = V.shifts.render;
-  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard(); };
+  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard(); };
 
   /* ================= 129 + 131: return policy on the receipt, no-receipt returns ================= */
   function retCfg() {
@@ -1532,6 +1532,91 @@
     SM.save(); toast(t('saved'), 'ok'); rerender();
   }
 
+  /* ================= 136: cashier speed ================= */
+  function nameHit(c, nm) { var a = L(nm), full = (nm || []).join(','); return c === a || c === full || (c || '').indexOf(a) >= 0; }
+  function speedCard() {
+    var m0 = monthStart(), by = {};
+    (DB().sales || []).forEach(function (s) { if (s.status === 'void' || s.ts < m0) return; var k = s.cashier || '-'; (by[k] = by[k] || []).push(s); });
+    var rows = Object.keys(by).map(function (k) {
+      var arr = by[k].slice().sort(function (a, b) { return a.ts - b.ts; });
+      var gaps = 0, i;
+      for (i = 1; i < arr.length; i++) gaps += (arr[i].ts - arr[i - 1].ts);
+      var avg = arr.length > 1 ? (gaps / (arr.length - 1)) / 60000 : 0;
+      var spanH = arr.length > 1 ? (arr[arr.length - 1].ts - arr[0].ts) / 3600000 : 0;
+      return { k: k, n: arr.length, avg: avg, perH: spanH > 0 ? arr.length / spanH : 0, tot: arr.reduce(function (a, x) { return a + x.total; }, 0) };
+    }).sort(function (a, b) { return b.perH - a.perH; });
+    return '<div class="card"><div class="cardhead"><h3>' + A('سرعة الكاشير', 'Cashier speed') + '</h3>' + badge(rows.length ? num(rows.length) + ' ' + A('كاشير', 'cashiers') : A('مفيش', 'none'), 'ok') + '</div>' +
+      '<p class="hint">' + A('متوسط الوقت بين فاتورة والتانية، وعدد الفواتير في الساعة، من أول الشهر.', 'Average time between invoices and invoices per hour, since the first of the month.') + '</p>' +
+      table([{ h: A('الكاشير', 'Cashier') }, { h: A('فواتير', 'Invoices'), c: 'n' }, { h: A('متوسط الوقت', 'Avg time'), c: 'n' }, { h: A('في الساعة', 'Per hour'), c: 'n' }, { h: A('إجمالي', 'Total'), c: 'n' }],
+        rows.map(function (r) {
+          return [esc(r.k), num(r.n), num(Math.round(r.avg)) + ' ' + A('دقيقة', 'min'), num(SM.r2(r.perH)), money(SM.r2(r.tot))];
+        }), { empty: A('مفيش فواتير الشهر ده', 'No invoices this month') }) + '</div>';
+  }
+
+  /* ================= 137: staff attendance against shift times ================= */
+  function attCfg() { var s = DB().settings; if (s.openTime == null) s.openTime = '08:00'; if (s.graceMin == null) s.graceMin = 15; return s; }
+  function lateMin(ts, hhmm, grace) {
+    var p = String(hhmm || '08:00').split(':');
+    var d = new Date(ts), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +p[0] || 0, +p[1] || 0, 0).getTime();
+    return Math.max(0, Math.round((ts - t0 - grace * 60000) / 60000));
+  }
+  function attendCard() {
+    var s = attCfg();
+    var rows = (DB().shifts || []).slice().reverse().slice(0, 10).map(function (sh) {
+      var late = lateMin(sh.openedAt, s.openTime, s.graceMin);
+      var hrs = sh.closedAt ? SM.r2((sh.closedAt - sh.openedAt) / 3600000) : null;
+      return [esc(L(sh.cashier)), SM.dtF(sh.openedAt), sh.closedAt ? SM.dtF(sh.closedAt) : A('لسه فاتح', 'still open'),
+        hrs == null ? '-' : num(hrs) + ' ' + A('ساعة', 'h'),
+        late ? badge(num(late) + ' ' + A('دقيقة متأخر', 'min late'), 'bad') : badge(A('في الميعاد', 'on time'), 'ok')];
+    });
+    return '<div class="card"><div class="cardhead"><h3>' + A('حضور الموظفين', 'Staff attendance') + '</h3>' + badge(A('مقارنة بمواعيد العمل', 'against shift times'), 'warn') + '</div>' +
+      '<p class="hint">' + A('وقت فتح وقفل كل وردية، وعدد الساعات، والتأخير عن ميعاد الفتح بعد سماح محدد.', 'When each shift opened and closed, hours worked, and how late the opening was past the allowed grace.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('ميعاد الفتح', 'Opening time') + '</span><input id="at_t" type="time" value="' + esc(s.openTime) + '"></label>' +
+      '<label class="fld"><span>' + A('سماح بالدقايق', 'Grace minutes') + '</span><input id="at_g" type="number" min="0" max="120" value="' + (s.graceMin || 0) + '"></label>' +
+      '<button class="btn pri" data-x3="attsave">' + t('save') + '</button></div>' +
+      table([{ h: A('الموظف', 'Staff') }, { h: A('فتح', 'Opened') }, { h: A('قفل', 'Closed') }, { h: A('الساعات', 'Hours'), c: 'n' }, { h: A('الحالة', 'Status') }],
+        rows, { empty: A('مفيش ورديات', 'No shifts yet') }) + '</div>';
+  }
+  function attSave() {
+    var s = attCfg();
+    s.openTime = (document.getElementById('at_t').value || '08:00');
+    s.graceMin = Math.max(0, Math.min(120, X.readNum(document.getElementById('at_g'))));
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
+  /* ================= 139: per-staff performance ================= */
+  var PFSEL = null;
+  function perfRows() {
+    var m0 = monthStart(), out = [];
+    (DB().staff || []).filter(function (s) { return s.active !== false; }).forEach(function (st) {
+      var mine = (DB().sales || []).filter(function (x) { return x.ts >= m0 && nameHit(x.cashier, st.name); });
+      var live = mine.filter(function (x) { return x.status !== 'void'; });
+      var voided = mine.filter(function (x) { return x.status === 'void'; });
+      var tot = live.reduce(function (a, x) { return a + x.total; }, 0);
+      var disc = live.reduce(function (a, x) { return a + (x.cd || 0); }, 0);
+      var rets = (DB().returns || []).filter(function (r) { var sh = SM.find('shifts', r.shift); return sh && r.ts >= m0 && nameHit(sh.cashier, st.name); });
+      out.push({ st: st, n: live.length, tot: SM.r2(tot), disc: SM.r2(disc), ret: SM.r2(rets.reduce(function (a, r) { return a + r.refund; }, 0)), voids: voided.length, avg: live.length ? SM.r2(tot / live.length) : 0 });
+    });
+    return out;
+  }
+  function perfCard() {
+    var rows = perfRows();
+    if (!PFSEL && rows.length) PFSEL = rows[0].st.id;
+    var one = rows.filter(function (r) { return r.st.id === PFSEL; })[0] || rows[0];
+    var sel = '<div class="inrow"><label class="fld"><span>' + A('الموظف', 'Staff') + '</span><select id="pf_s">' +
+      rows.map(function (r) { return '<option value="' + esc(r.st.id) + '"' + (one && r.st.id === one.st.id ? ' selected' : '') + '>' + esc(L(r.st.name)) + '</option>'; }).join('') +
+      '</select></label><button class="btn pri" data-x3="pfpick">' + A('اعرض', 'Show') + '</button></div>';
+    var detail = one ? '<div class="kpis">' + kpi(A('مبيعاته', 'Their sales'), money(one.tot), num(one.n) + ' ' + A('فاتورة', 'invoices')) +
+      kpi(A('متوسط الفاتورة', 'Avg basket'), money(one.avg), '') +
+      kpi(A('خصومات', 'Discounts'), money(one.disc), '') +
+      kpi(A('مرتجعات', 'Returns'), money(one.ret), '') +
+      kpi(A('فواتير ملغية', 'Voided'), num(one.voids), '') + '</div>' : '<p class="hint">' + A('مفيش موظفين', 'No staff') + '</p>';
+    return '<div class="card"><div class="cardhead"><h3>' + A('أداء الموظف', 'Staff performance') + '</h3>' + badge(A('الشهر ده', 'this month'), 'ok') + '</div>' +
+      sel + detail +
+      table([{ h: A('الموظف', 'Staff') }, { h: A('مبيعات', 'Sales'), c: 'n' }, { h: A('فواتير', 'Inv'), c: 'n' }, { h: A('متوسط', 'Avg'), c: 'n' }, { h: A('خصومات', 'Disc'), c: 'n' }, { h: A('مرتجعات', 'Returns'), c: 'n' }, { h: A('ملغية', 'Void'), c: 'n' }],
+        rows.map(function (r) { return [esc(L(r.st.name)), money(r.tot), num(r.n), money(r.avg), money(r.disc), money(r.ret), num(r.voids)]; }), { empty: A('مفيش موظفين', 'No staff') }) + '</div>';
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1577,6 +1662,8 @@
     if (act === 'poeta') { poEta(id); e.preventDefault(); return; }
     if (act === 'commsave') { commSave(id); e.preventDefault(); return; }
     if (act === 'tgtsave') { tgtSave(); e.preventDefault(); return; }
+    if (act === 'attsave') { attSave(); e.preventDefault(); return; }
+    if (act === 'pfpick') { var ps = document.getElementById('pf_s'); if (ps) PFSEL = ps.value; rerender(); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1613,7 +1700,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 22, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 23, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

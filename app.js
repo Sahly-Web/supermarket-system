@@ -557,7 +557,7 @@
       '</div><div id="b_pv"></div><div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('bulk_apply'), cls: 'pri', id: 'b_go', fn: apply }, { label: t('cancel'), cls: 'ghost', fn: closeModal }], onOpen: function (el) {
         var draw = function () {
           st.cat = $('#b_c', el).value; st.dir = $('#b_d', el).value; st.pct = Math.max(0, Math.min(100, readNum($('#b_p', el)))); st.step = +$('#b_s', el).value; st.plan = SM.bulkPlan(st.cat, st.dir, st.pct, st.step);
-          var below = st.plan.filter(function (x) { return x.nw < x.p.cost; }).length;
+          var below = st.plan.filter(function (x) { return x.nw < SM.costOf(x.p); }).length;
           $('#b_pv', el).innerHTML = '<p class="msg">' + t('bulk_count', num(st.plan.length)) + (below ? ' · <b class="neg">' + t('bulk_below', num(below)) + '</b>' : '') + '</p>' +
             '<div class="tw"><table class="tbl"><thead><tr><th>' + t('product') + '</th><th class="n">' + t('plog_old') + '</th><th class="n">' + t('plog_new') + '</th></tr></thead><tbody>' + st.plan.slice(0, 6).map(function (x) { return '<tr><td>' + pname(x.p) + '</td><td class="n">' + money(x.old) + '</td><td class="n"><b>' + money(x.nw) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' + (st.plan.length > 6 ? '<p class="hint">' + t('bulk_more', num(st.plan.length - 6)) + '</p>' : '');
           $('#b_go', el).disabled = !st.plan.length || !(st.pct > 0);
@@ -592,7 +592,7 @@
       var body =
         rows.map(function (p) {
           var r = ['<div class="bcmini">' + SM.bcSVG(p.code, 6, 'mini') + '<span class="cd">' + esc(p.code) + '</span></div>', '<b>' + pname(p) + '</b><div class="sub">' + esc(L(p.name.slice().reverse())) + ((p.pack || 1) > 1 ? ' · ' + num(p.pack) + ' ' + t('per_pack') : '') + '</div>',
-            '<span class="catdot" style="background:' + SM.catColor(p.cat) + '"></span>' + esc(SM.catName(p.cat)), money(p.price), money(p.cost), ((p.pack || 1) > 1 ? money(p.price * p.pack) : '—'), qtyS(SM.stock(p.id, 'floor')), qtyS(SM.stock(p.id, 'room')), p.active ? stockBadge(p) : badge(t('inactive'), ''),
+            '<span class="catdot" style="background:' + SM.catColor(p.cat) + '"></span>' + esc(SM.catName(p.cat)), money(p.price), money(SM.costOf(p)), ((p.pack || 1) > 1 ? money(p.price * p.pack) : '—'), qtyS(SM.stock(p.id, 'floor')), qtyS(SM.stock(p.id, 'room')), p.active ? stockBadge(p) : badge(t('inactive'), ''),
             SM.can('canEdit') ? '<button class="btn ghost sm" data-act="edit" data-id="' + p.id + '">' + ic('edit') + t('edit') + '</button>' : ''];
           r.attr = 'data-id="' + p.id + '"'; return r;
         });
@@ -615,7 +615,7 @@
   function exportProducts() {
     if (!SM.can('seeCost')) { toast(t('no_perm_act'), 'warn'); return; }
     var rows = [['code', 'name_ar', 'name_en', 'category', 'unit', 'cost', 'price', 'taxable', 'shelf_min', 'room_min', 'floor', 'stockroom', 'active']];
-    db.products.forEach(function (p) { rows.push([p.code, p.name[0], p.name[1], p.cat, p.unit, p.cost, p.price, p.tax ? 1 : 0, SM.thr(p, 'floor'), SM.thr(p, 'room'), SM.stock(p.id, 'floor'), SM.stock(p.id, 'room'), p.active ? 1 : 0]); });
+    db.products.forEach(function (p) { rows.push([p.code, p.name[0], p.name[1], p.cat, p.unit, SM.costOf(p), p.price, p.tax ? 1 : 0, SM.thr(p, 'floor'), SM.thr(p, 'room'), SM.stock(p.id, 'floor'), SM.stock(p.id, 'room'), p.active ? 1 : 0]); });
     SM.download('products.csv', SM.csv(rows));
   }
   function nextCode() {
@@ -642,7 +642,7 @@
       '<div class="full bcprev" id="bcprev"></div>' +
       field(t('name_ar'), '<input id="f_n0" value="' + esc(p.name[0]) + '" lang="ar" dir="rtl">') + field(t('name_en'), '<input id="f_n1" value="' + esc(p.name[1]) + '" lang="en" dir="ltr">') +
       field(t('category'), '<select id="f_cat">' + catOpts(p.cat) + '</select>') + field(t('unit'), '<select id="f_unit">' + opts([['pc', t('unit_pc')], ['kg', t('unit_kg')]], p.unit) + '</select>') +
-      (SM.can('seeCost') ? field(t('cost'), '<input id="f_cost" type="number" step="0.01" min="0" value="' + p.cost + '">') : '') + field(t('price'), '<input id="f_price" type="number" step="0.01" min="0" value="' + p.price + '">') + SM.tierDefs().map(function (x) { return field(t('tier_price_f', L(x.name)), '<input id="f_tp_' + x.id + '" type="number" step="0.01" min="0" placeholder="' + SM.tierPrice({ price: p.price }, x.id) + '" value="' + ((p.tp && p.tp[x.id]) || '') + '">'); }).join('') +
+      (SM.can('seeCost') ? field(t('cost'), '<input id="f_cost" type="number" step="0.01" min="0" value="' + p.cost + '">', '', isNew ? '' : t('avg_cost') + ': ' + money(SM.costOf(p))) : '') + field(t('price'), '<input id="f_price" type="number" step="0.01" min="0" value="' + p.price + '">') + SM.tierDefs().map(function (x) { return field(t('tier_price_f', L(x.name)), '<input id="f_tp_' + x.id + '" type="number" step="0.01" min="0" placeholder="' + SM.tierPrice({ price: p.price }, x.id) + '" value="' + ((p.tp && p.tp[x.id]) || '') + '">'); }).join('') +
       field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') + field(t('exp_date'), '<input id="f_exp" type="date" value="' + esc(p.exp || '') + '">', '', t('exp_date_hint')) + field(t('pack_label'), '<input id="f_pack" type="number" min="1" step="1" value="' + (p.pack || 1) + '">', '', t('pack_hint')) +
       (isNew ? field(t('open_floor'), '<input id="f_sf" type="number" step="any" min="0" value="0">') + field(t('open_room'), '<input id="f_sr" type="number" step="any" min="0" value="0">') : '') +
       '<label class="chk full"><input id="f_tax" type="checkbox"' + (p.tax ? ' checked' : '') + '> ' + t('taxable', num(db.settings.vat) + '%') + '</label>' +
@@ -834,7 +834,7 @@
         if (!p.active) return false; if (S.cat && p.cat !== S.cat) return false; var tot = SM.stockTotal(p.id);
         if (S.st === 'low') return SM.isLow(p) && tot > 0; if (S.st === 'out') return tot <= 0; if (S.st === 'neg') return tot < 0 || SM.stock(p.id, 'floor') < 0 || SM.stock(p.id, 'room') < 0; return true;
       });
-      var val = 0; rows.forEach(function (p) { val += Math.max(0, SM.stockTotal(p.id)) * p.cost; });
+      var val = 0; rows.forEach(function (p) { val += Math.max(0, SM.stockTotal(p.id)) * SM.costOf(p); });
       return table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('status') }, { h: '', c: 'act' }],
         rows.map(function (p) {
           var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room'), tot = SM.stockTotal(p.id);
@@ -842,7 +842,7 @@
           var r = ['<b>' + pname(p) + '</b><div class="sub cd">' + esc(p.code) + '</div>',
             '<b class="' + (f < 0 || fLow ? 'neg' : '') + '">' + qtyS(f) + '</b><div class="sub">' + t('shelf_min') + ' ' + qtyS(SM.thr(p, 'floor')) + '</div>',
             '<b class="' + (rm < 0 || rLow ? 'neg' : '') + '">' + qtyS(rm) + '</b><div class="sub">' + t('room_min') + ' ' + qtyS(SM.thr(p, 'room')) + '</div>',
-            '<b>' + qtyS(tot) + '</b> ' + unitName(p.unit), money(Math.max(0, tot) * p.cost), stockBadge(p),
+            '<b>' + qtyS(tot) + '</b> ' + unitName(p.unit), money(Math.max(0, tot) * SM.costOf(p)), stockBadge(p),
             '<button class="btn ghost sm" data-act="tr1" data-id="' + p.id + '">' + ic('swap') + t('transfer') + '</button> <button class="btn ghost sm" data-act="adj1" data-id="' + p.id + '">' + ic('edit') + t('adjust') + '</button> <button class="btn ghost sm" data-act="hist" data-id="' + p.id + '">' + ic('clock') + t('move_log') + '</button>'];
           return r;
         }), { empty: t('no_products') }) + '<div class="tfoot">' + t('stock_value_cost') + ': ' + money(val) + '</div>';
@@ -905,16 +905,16 @@
       db.products.forEach(function (p) {
         if (!p.active) return;
         var q = Math.max(0, SM.stockTotal(p.id)); o.items++;
-        o.units += q; o.cost += q * p.cost; o.retail += q * p.price;
+        o.units += q; o.cost += q * SM.costOf(p); o.retail += q * p.price;
         var c = o.cats[p.cat] || (o.cats[p.cat] = { n: 0, qty: 0, cost: 0, retail: 0 });
-        c.n++; c.qty += q; c.cost += q * p.cost; c.retail += q * p.price;
+        c.n++; c.qty += q; c.cost += q * SM.costOf(p); c.retail += q * p.price;
         if (SM.isLowAt(p, 'floor')) o.lowF++;
         if (SM.isLowAt(p, 'room')) o.lowR++;
         if (SM.isLow(p)) o.low++;
         if (SM.stockTotal(p.id) <= 0) o.zero++;
         if (q > 0) {
-          o.top.push({ p: p, q: q, val: q * p.cost });
-          if (!(dvel[p.id] > 0)) { o.dead.push({ p: p, q: q, val: q * p.cost }); o.deadVal += q * p.cost; }
+          o.top.push({ p: p, q: q, val: q * SM.costOf(p) });
+          if (!(dvel[p.id] > 0)) { o.dead.push({ p: p, q: q, val: q * SM.costOf(p) }); o.deadVal += q * SM.costOf(p); }
         }
       });
       o.top.sort(function (a, b) { return b.val - a.val; });
@@ -1365,10 +1365,10 @@
       po.lines.forEach(function (l) {
         var inp = document.querySelector('[data-rq="' + l.pid + '"]'), rem = Math.max(0, l.qty - (l.recv || 0));
         var want = inp ? Math.min(rem, Math.max(0, readNum(inp))) : rem;
+        var p = SM.prod(l.pid), qtyBefore = p ? Math.max(0, SM.stockTotal(p.id)) : 0;
         if (want > 0) SM.move(l.pid, po.loc, want, 'receive', po.no, '');
         l.recv = SM.r3((l.recv || 0) + want); if (l.recv < l.qty - 1e-9) short++;
-        var p = SM.prod(l.pid);
-        if (p && l.cost > 0 && want > 0) { var old = SM.supPrice(p, po.sup); if (old && l.cost > old + 0.001) ups.push({ n: L(p.name), old: old, c: l.cost }); SM.rememberSupCost(p, po.sup, l.cost); p.cost = l.cost; }
+        if (p && l.cost > 0 && want > 0) { var old = SM.supPrice(p, po.sup); if (old && l.cost > old + 0.001) ups.push({ n: L(p.name), old: old, c: l.cost }); SM.rememberSupCost(p, po.sup, l.cost); SM.receiveCost(p, qtyBefore, want, l.cost); p.cost = l.cost; }
       });
       var got = po.lines.reduce(function (a, l) { return a + l.cost * (l.recv || 0); }, 0);
       if (short) { po.status = 'ordered'; po.partial = true; } else { po.status = 'received'; po.recvAt = Date.now(); }
@@ -1430,7 +1430,7 @@
       foot: [{ label: t('sup_ret_do'), cls: 'pri', fn: commit }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
     draw();
     function draw() {
-      var tot = T.lines.reduce(function (a, l) { var p = SM.prod(l.pid); return a + (p ? p.cost * l.qty : 0); }, 0);
+      var tot = T.lines.reduce(function (a, l) { var p = SM.prod(l.pid); return a + (p ? SM.costOf(p) * l.qty : 0); }, 0);
       $('#srb').innerHTML = '<p class="hint">' + t('sup_ret_hint') + '</p>' + pickerHTML('srp') +
         table([{ h: t('product') }, { h: t('on_hand'), c: 'n' }, { h: t('qty'), c: 'n' }, { h: t('cost'), c: 'n' }, { h: '', c: 'act' }], T.lines.map(function (l, i) {
           var p = SM.prod(l.pid); if (!p) return ['', '', '', '', ''];
@@ -1449,9 +1449,9 @@
       db.seq.supret = (db.seq.supret || 0) + 1;
       var no = 'SR-' + db.seq.supret, tot = 0;
       var rows = lines.map(function (l) {
-        var p = SM.prod(l.pid), amt = SM.r2(p.cost * l.qty); tot += amt;
+        var p = SM.prod(l.pid), amt = SM.r2(SM.costOf(p) * l.qty); tot += amt;
         SM.move(l.pid, 'room', -l.qty, 'supret', no, t('srr_' + why));
-        return { pid: l.pid, qty: SM.r3(l.qty), cost: p.cost, amt: amt };
+        return { pid: l.pid, qty: SM.r3(l.qty), cost: SM.costOf(p), amt: amt };
       });
       tot = SM.r2(tot);
       s.balance = SM.r2(s.balance - tot);
@@ -1806,7 +1806,7 @@
     render: function () {
       var today = SM.agg(startOfDay(0), Date.now()), yest = SM.agg(startOfDay(1), startOfDay(0) - 1), wk = SM.agg(startOfDay(13), Date.now());
       var low = db.products.filter(function (p) { return SM.isLow(p); }).sort(function (a, b) { return SM.stockTotal(a.id) - SM.stockTotal(b.id); });
-      var val = 0; db.products.forEach(function (p) { val += Math.max(0, SM.stockTotal(p.id)) * p.cost; });
+      var val = 0; db.products.forEach(function (p) { val += Math.max(0, SM.stockTotal(p.id)) * SM.costOf(p); });
       var delta = yest.revenue > 0 ? Math.round((today.revenue - yest.revenue) / yest.revenue * 100) : 0;
       var top = Object.keys(wk.byProd).map(function (k) { return [k, wk.byProd[k]]; }).sort(function (a, b) { return b[1].rev - a[1].rev; }).slice(0, 6);
       var sh = SM.openShift();
@@ -1829,7 +1829,7 @@
   V.reports = {
     render: function () {
       S.tab = S.tab || 'sales'; S.rk = S.rk || '7'; S.from = S.from || ''; S.to = S.to || '';
-      var tabs = '<div class="tabs" role="tablist">' + ['sales', 'products', 'profit', 'stockval'].map(function (k) { return '<button role="tab" class="tab' + (S.tab === k ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (S.tab === k) + '">' + t('rep_' + k) + '</button>'; }).join('') + '</div>';
+      var tabs = '<div class="tabs" role="tablist">' + ['sales', 'products', 'profit', 'stockval', 'cmp'].map(function (k) { return '<button role="tab" class="tab' + (S.tab === k ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (S.tab === k) + '">' + t('rep_' + k) + '</button>'; }).join('') + '</div>';
       var chips = S.tab === 'stockval' ? '' : '<div class="chips" role="group" aria-label="' + esc(t('period')) + '">' + ['today', 'yesterday', '7', '30', 'month', 'custom'].map(function (k) { return '<button class="chip' + (S.rk === k ? ' on' : '') + '" data-rk="' + k + '">' + t('per_' + k) + '</button>'; }).join('') + (S.rk === 'custom' ? '<input type="date" id="dfrom" value="' + S.from + '" aria-label="' + esc(t('from')) + '"><input type="date" id="dto" value="' + S.to + '" aria-label="' + esc(t('to')) + '">' : '') + '</div>';
       return head('nav_reports', 'reports_sub', '<button class="btn ghost" data-act="exp">' + ic('download') + t('export_csv') + '</button><button class="btn pri" data-act="print">' + ic('print') + t('print') + '</button>') + tabs + chips + '<div id="res">' + this['t_' + S.tab]() + '</div>';
     },
@@ -1846,19 +1846,62 @@
       var rows = this.prodRows();
       return '<div class="card"><div class="cardhead"><h3>' + t('best_sellers') + '</h3></div>' + table([{ h: '#' }, { h: t('product') }, { h: t('category') }, { h: t('qty'), c: 'n' }, { h: t('revenue'), c: 'n' }, { h: t('profit'), c: 'n' }], rows.map(function (x, i) { return [num(i + 1), '<b>' + pname(x[0]) + '</b>', esc(SM.catName(x[0].cat)), qtyS(x[1].qty), money(x[1].rev), money(x[1].profit)]; }), { empty: t('no_data') }) + '</div>';
     },
+    expRows: function (r) { return (db.expenses || []).filter(function (e) { return e.ts >= r[0] && e.ts <= r[1]; }).sort(function (x, y) { return y.ts - x.ts; }); },
     t_profit: function () {
-      var a = this.data().a, cats = Object.keys(a.byCat).map(function (k) { return [k, a.byCat[k]]; }).sort(function (x, y) { return y[1].profit - x[1].profit; }), net = a.revenue - a.tax;
-      return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue)) + kpi(t('vat_collected'), money(a.tax), t('net_sales') + ': ' + money(net)) + kpi(t('cogs'), money(a.cost)) + kpi(t('gross_profit'), money(a.gross), t('margin') + ': ' + SM.pct(net ? a.gross / net * 100 : 0)) + kpi(t('waste_loss'), money(a.waste), '', a.waste ? 'warn' : '') + kpi(t('net_profit'), money(a.profit), t('after_waste'), 'ok') + '</div>' +
+      var a = this.data().a, r = this.data().r, cats = Object.keys(a.byCat).map(function (k) { return [k, a.byCat[k]]; }).sort(function (x, y) { return y[1].profit - x[1].profit; }), net = a.revenue - a.tax;
+      var exps = this.expRows(r), exp = SM.r2(exps.reduce(function (s2, e) { return s2 + (e.amt || 0); }, 0)), netAfter = SM.r2(a.profit - exp);
+      return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue)) + kpi(t('vat_collected'), money(a.tax), t('net_sales') + ': ' + money(net)) + kpi(t('cogs'), money(a.cost), t('cost_basis_avg')) + kpi(t('gross_profit'), money(a.gross), t('margin') + ': ' + SM.pct(net ? a.gross / net * 100 : 0)) + kpi(t('waste_loss'), money(a.waste), '', a.waste ? 'warn' : '') + kpi(t('expenses'), money(exp), num(exps.length) + ' ' + t('expense_n'), exp ? 'warn' : '') + kpi(t('net_after_exp'), money(netAfter), t('net_profit') + ': ' + money(a.profit), netAfter >= 0 ? 'ok' : 'bad') + '</div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('expenses') + '</h3><button class="btn ghost sm" data-act="expadd">' + ic('plus') + t('expense_add') + '</button></div>' +
+        table([{ h: t('date') }, { h: t('expense_cat') }, { h: t('note') }, { h: t('amount'), c: 'n' }, { h: '', c: 'act' }], exps.map(function (e) {
+          return [esc(SM.dtF(e.ts)), esc(t('exp_' + e.cat)), esc(e.note || '-'), money(e.amt), '<button class="btn ghost sm" data-act="expdel" data-id="' + e.id + '">' + ic('trash') + '</button>'];
+        }), { empty: t('expenses_none') }) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('profit_by_cat') + '</h3></div>' + table([{ h: t('category') }, { h: t('net_sales'), c: 'n' }, { h: t('profit'), c: 'n' }, { h: t('margin'), c: 'n' }], cats.map(function (x) { return [esc(SM.catName(x[0])), money(x[1].rev), money(x[1].profit), SM.pct(x[1].rev ? x[1].profit / x[1].rev * 100 : 0)]; }), { empty: t('no_data') }) + '</div>' +
-        '<div class="card"><div class="cardhead"><h3>' + t('profit_by_prod') + '</h3></div>' + table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('net_sales'), c: 'n' }, { h: t('waste_loss'), c: 'n' }, { h: t('profit'), c: 'n' }, { h: t('margin'), c: 'n' }], this.prodRows().slice().sort(function (x, y) { return y[1].profit - x[1].profit; }).slice(0, 25).map(function (x) { return [pname(x[0]), qtyS(x[1].qty), money(x[1].rev), money(x[1].waste || 0), money(x[1].profit), SM.pct(x[1].rev ? x[1].profit / x[1].rev * 100 : 0)]; }), { empty: t('no_data') }) + '</div>';
+        (function () {
+          var all = this.prodRows().slice().sort(function (x, y) { return y[1].profit - x[1].profit; });
+          var lim = S.plim || 25, shown = all.slice(0, lim);
+          return '<div class="card"><div class="cardhead"><h3>' + t('profit_by_prod') + ' <span class="sub">(' + num(shown.length) + ' / ' + num(all.length) + ')</span></h3></div>' +
+            table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('net_sales'), c: 'n' }, { h: t('waste_loss'), c: 'n' }, { h: t('profit'), c: 'n' }, { h: t('margin'), c: 'n' }], shown.map(function (x) { return [pname(x[0]), qtyS(x[1].qty), money(x[1].rev), money(x[1].waste || 0), money(x[1].profit), SM.pct(x[1].rev ? x[1].profit / x[1].rev * 100 : 0)]; }), { empty: t('no_data') }) +
+            (all.length > shown.length ? '<div class="rowbtns"><button class="btn ghost" data-act="pmore">' + t('show_more') + ' (+' + num(Math.min(25, all.length - shown.length)) + ')</button></div>' : '') + '</div>';
+        }).call(this);
+    },
+    cmpBlock: function (title, r1, r2, lbl1, lbl2) {
+      var a = SM.agg(r1[0], r1[1]), b = SM.agg(r2[0], r2[1]);
+      var e1 = SM.expensesTotal(r1[0], r1[1]), e2 = SM.expensesTotal(r2[0], r2[1]);
+      function row(label, v1, v2, money1) {
+        var d2 = v1 - v2, pct = v2 ? (d2 / v2 * 100) : 0, cls = d2 > 0.005 ? 'pos' : (d2 < -0.005 ? 'neg' : '');
+        return [esc(label), money1 ? money(v1) : num(v1), money1 ? money(v2) : num(v2), '<b class="' + cls + '">' + (d2 > 0 ? '+' : '') + (money1 ? money(d2) : num(d2)) + '</b><div class="sub">' + (v2 ? SM.pct(pct) : '-') + '</div>'];
+      }
+      var rows = [
+        row(t('revenue'), a.revenue, b.revenue, true),
+        row(t('orders'), a.orders, b.orders, false),
+        row(t('avg_basket'), a.orders ? a.revenue / a.orders : 0, b.orders ? b.revenue / b.orders : 0, true),
+        row(t('cogs'), a.cost, b.cost, true),
+        row(t('profit'), a.profit, b.profit, true),
+        row(t('expenses'), e1, e2, true),
+        row(t('net_after_exp'), a.profit - e1, b.profit - e2, true)
+      ];
+      return '<div class="card"><div class="cardhead"><h3>' + esc(title) + '</h3><span class="sub">' + esc(lbl2) + ' → ' + esc(lbl1) + '</span></div>' +
+        table([{ h: t('item') }, { h: lbl1, c: 'n' }, { h: lbl2, c: 'n' }, { h: t('cmp_change'), c: 'n' }], rows) + '</div>';
+    },
+    t_cmp: function () {
+      var r = this.data().r, span = r[1] - r[0] + 1;
+      var prev = [r[0] - span, r[0] - 1];
+      var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+      var today = [t0.getTime(), Date.now()], lw = [today[0] - 7 * 86400e3, today[1] - 7 * 86400e3];
+      var d1 = SM.dateF(r[0]) + ' - ' + SM.dateF(r[1]), d2 = SM.dateF(prev[0]) + ' - ' + SM.dateF(prev[1]);
+      return '<p class="hint">' + t('cmp_hint') + '</p>' +
+        this.cmpBlock(t('cmp_vs_prev'), r, prev, t('cmp_now'), t('cmp_prev')) +
+        this.cmpBlock(t('cmp_vs_lw'), today, lw, t('today'), t('cmp_lw_day')) +
+        '<div class="card"><div class="cardhead"><h3>' + t('cmp_periods') + '</h3></div>' +
+        table([{ h: t('item') }, { h: t('value') }], [[t('cmp_now'), esc(d1)], [t('cmp_prev'), esc(d2)]]) + '</div>';
     },
     stockRows: function () {
-      var by = {}; db.products.forEach(function (p) { var q = Math.max(0, SM.stockTotal(p.id)), c = by[p.cat] || (by[p.cat] = { n: 0, qty: 0, cost: 0, retail: 0 }); c.n++; c.qty += q; c.cost += q * p.cost; c.retail += q * p.price; }); return by;
+      var by = {}; db.products.forEach(function (p) { var q = Math.max(0, SM.stockTotal(p.id)), c = by[p.cat] || (by[p.cat] = { n: 0, qty: 0, cost: 0, retail: 0 }); c.n++; c.qty += q; c.cost += q * SM.costOf(p); c.retail += q * p.price; }); return by;
     },
     t_stockval: function () {
       var by = this.stockRows(), tot = { qty: 0, cost: 0, retail: 0 }; Object.keys(by).forEach(function (k) { tot.qty += by[k].qty; tot.cost += by[k].cost; tot.retail += by[k].retail; });
       var low = db.products.filter(function (p) { return SM.isLow(p); }), neg = db.products.filter(function (p) { return SM.stockTotal(p.id) < 0 || SM.stock(p.id, 'floor') < 0 || SM.stock(p.id, 'room') < 0; });
-      return '<div class="kpis">' + kpi(t('value_cost'), money(tot.cost)) + kpi(t('value_retail'), money(tot.retail)) + kpi(t('potential_profit'), money(tot.retail - tot.cost), '', 'ok') + kpi(t('low_stock_items'), num(low.length), t('negative_items') + ': ' + num(neg.length), low.length ? 'warn' : '') + '</div>' +
+      return '<div class="kpis">' + kpi(t('value_cost'), money(tot.cost), t('cost_basis_avg')) + kpi(t('value_retail'), money(tot.retail)) + kpi(t('potential_profit'), money(tot.retail - tot.cost), '', 'ok') + kpi(t('low_stock_items'), num(low.length), t('negative_items') + ': ' + num(neg.length), low.length ? 'warn' : '') + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('stock_by_cat') + '</h3></div>' + table([{ h: t('category') }, { h: t('products'), c: 'n' }, { h: t('units'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('value_retail'), c: 'n' }], Object.keys(by).map(function (k) { return [esc(SM.catName(k)), num(by[k].n), qtyS(SM.r3(by[k].qty)), money(by[k].cost), money(by[k].retail)]; })) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3></div>' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }, { h: t('supplier') }], low.map(function (p) { return [pname(p), qtyS(SM.stock(p.id, 'floor')) + ' / ' + qtyS(SM.thr(p, 'floor')), qtyS(SM.stock(p.id, 'room')) + ' / ' + qtyS(SM.thr(p, 'room')), stockBadge(p), supName(p.sup)]; }), { empty: t('all_good') }) + '</div>';
     },
@@ -1867,22 +1910,67 @@
       m.addEventListener('click', function (e) {
         var tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; rerender(); return; }
         var rk = e.target.closest('[data-rk]'); if (rk) { S.rk = rk.dataset.rk; rerender(); return; }
-        var b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'exp') self.exportCSV(); else if (b.dataset.act === 'print') self.printIt();
+        var b = e.target.closest('[data-act]'); if (!b) return;
+        if (b.dataset.act === 'exp') self.exportCSV();
+        else if (b.dataset.act === 'print') self.printIt();
+        else if (b.dataset.act === 'pmore') { S.plim = (S.plim || 25) + 25; $('#res', m).innerHTML = self.t_profit(); }
+        else if (b.dataset.act === 'expadd') expenseForm(function () { rerender(); });
+        else if (b.dataset.act === 'expdel') {
+          var ex = (db.expenses || []).filter(function (x) { return x.id === b.dataset.id; })[0];
+          if (!ex) return;
+          confirmBox(t('exp_del_confirm') + ' ' + money(ex.amt), function () {
+            db.expenses = (db.expenses || []).filter(function (x) { return x.id !== ex.id; });
+            SM.audit('expense_del', t('exp_' + ex.cat) + ' - ' + ex.amt); SM.save(); toast(t('saved'), 'ok'); rerender();
+          }, { danger: true, yes: t('delete') });
+        }
       });
       var f = $('#dfrom', m), to = $('#dto', m); if (f) { f.addEventListener('change', function (e) { S.from = e.target.value; up(); }); to.addEventListener('change', function (e) { S.to = e.target.value; up(); }); }
     },
     exportCSV: function () {
-      var rows = [], a = S.tab === 'stockval' ? null : this.data().a;
-      if (S.tab === 'sales') { rows.push(['date', 'revenue']); Object.keys(a.byDay).sort().forEach(function (k) { rows.push([k, SM.r2(a.byDay[k])]); }); }
-      else if (S.tab === 'products' || S.tab === 'profit') { rows.push(['code', 'product', 'category', 'qty', 'net_sales', 'profit']); this.prodRows().forEach(function (x) { rows.push([x[0].code, L(x[0].name), x[0].cat, SM.r3(x[1].qty), SM.r2(x[1].rev), SM.r2(x[1].profit)]); }); }
-      else { rows.push(['category', 'products', 'units', 'cost_value', 'retail_value']); var by = this.stockRows(); Object.keys(by).forEach(function (k) { rows.push([k, by[k].n, by[k].qty, SM.r2(by[k].cost), SM.r2(by[k].retail)]); }); }
-      SM.download('report-' + S.tab + '.csv', SM.csv(rows));
+      var tab = S.tab, rows = [], d = tab === 'stockval' ? null : this.data();
+      rows.push([t('rep_' + tab) + ' - ' + L(db.settings.name)]);
+      if (d) rows.push([t('period'), SM.dateF(d.r[0]) + ' - ' + SM.dateF(d.r[1])]);
+      rows.push([]);
+      if (tab === 'sales') {
+        var a = d.a;
+        rows.push([t('revenue'), SM.r2(a.revenue)], [t('orders'), a.orders], [t('items_sold'), SM.r3(a.items)], [t('refunds'), SM.r2(a.refunds)], [t('discounts'), SM.r2(a.disc)], [t('profit'), SM.r2(a.profit)]);
+        rows.push([]); rows.push(['date', 'revenue', 'cogs', 'profit']);
+        Object.keys(a.byDay).sort().forEach(function (k) { rows.push([k, SM.r2(a.byDay[k]), SM.r2(a.byDayCost[k] || 0), SM.r2(a.byDayProfit[k] || 0)]); });
+      } else if (tab === 'products' || tab === 'profit') {
+        var a2 = d.a, exp = SM.expensesTotal(d.r[0], d.r[1]);
+        rows.push([t('net_sales'), SM.r2(a2.revenue - a2.tax)], [t('cogs'), SM.r2(a2.cost)], [t('gross_profit'), SM.r2(a2.gross)], [t('waste_loss'), SM.r2(a2.waste)], [t('expenses'), SM.r2(exp)], [t('net_after_exp'), SM.r2(a2.profit - exp)]);
+        rows.push([]); rows.push(['code', 'product', 'category', 'qty', 'net_sales', 'profit']);
+        this.prodRows().forEach(function (x) { rows.push([x[0].code, L(x[0].name), SM.catName(x[0].cat), SM.r3(x[1].qty), SM.r2(x[1].rev), SM.r2(x[1].profit)]); });
+        if (tab === 'profit') {
+          rows.push([]); rows.push([t('profit_by_cat')]); rows.push(['category', 'net_sales', 'profit']);
+          Object.keys(a2.byCat).forEach(function (k) { rows.push([SM.catName(k), SM.r2(a2.byCat[k].rev), SM.r2(a2.byCat[k].profit)]); });
+          rows.push([]); rows.push([t('expenses')]); rows.push([t('date'), t('expense_cat'), t('note'), t('amount')]);
+          this.expRows(d.r).forEach(function (e) { rows.push([SM.dtF(e.ts), t('exp_' + e.cat), e.note || '', SM.r2(e.amt)]); });
+        }
+      } else if (tab === 'cmp') {
+        var rr = d.r, span = rr[1] - rr[0] + 1, prev = [rr[0] - span, rr[0] - 1];
+        var now = SM.agg(rr[0], rr[1]), was = SM.agg(prev[0], prev[1]);
+        rows.push([t('cmp_vs_prev'), SM.dateF(prev[0]) + ' - ' + SM.dateF(prev[1])]); rows.push([]);
+        rows.push([t('item'), t('cmp_now'), t('cmp_prev'), t('cmp_change')]);
+        [['revenue', now.revenue, was.revenue], ['orders', now.orders, was.orders], ['cogs', now.cost, was.cost], ['profit', now.profit, was.profit]].forEach(function (x) { rows.push([t(x[0]), SM.r2(x[1]), SM.r2(x[2]), SM.r2(x[1] - x[2])]); });
+      } else {
+        var by = this.stockRows(), tc = 0, tr = 0;
+        rows.push(['category', 'products', 'units', 'avg_cost_value', 'retail_value']);
+        Object.keys(by).forEach(function (k) { tc += by[k].cost; tr += by[k].retail; rows.push([SM.catName(k), by[k].n, SM.r3(by[k].qty), SM.r2(by[k].cost), SM.r2(by[k].retail)]); });
+        rows.push([]); rows.push([t('value_cost'), SM.r2(tc)], [t('value_retail'), SM.r2(tr)]);
+      }
+      SM.download('sahly-' + tab + '-' + (d ? SM.dateF(d.r[0]) + '_' + SM.dateF(d.r[1]) : SM.dateF(Date.now())) + '.csv', SM.csv(rows));
     },
     printIt: function () {
       var self = this, tab = S.tab, d = tab === 'stockval' ? null : this.data(), per = d ? SM.dateF(d.r[0]) + ' – ' + SM.dateF(d.r[1]) : SM.dateF(Date.now());
       pfOpen(t('rep_' + tab), function (f) {
         var cols, rows, tot = [];
         if (tab === 'sales') { var a = d.a; cols = [{ h: t('date') }, { h: t('revenue'), c: 'n' }]; rows = Object.keys(a.byDay).sort().map(function (k) { return [esc(SM.dayLabel(k)), money(a.byDay[k])]; }); tot = [[t('revenue'), money(a.revenue), 1], [t('orders'), num(a.orders)], [t('refunds'), money(a.refunds)]]; }
+        else if (tab === 'cmp') {
+          var rr2 = d.r, span2 = rr2[1] - rr2[0] + 1, prev2 = [rr2[0] - span2, rr2[0] - 1], now2 = SM.agg(rr2[0], rr2[1]), was2 = SM.agg(prev2[0], prev2[1]);
+          cols = [{ h: t('item') }, { h: t('cmp_now'), c: 'n' }, { h: t('cmp_prev'), c: 'n' }, { h: t('cmp_change'), c: 'n' }];
+          rows = [[t('revenue'), money(now2.revenue), money(was2.revenue), money(now2.revenue - was2.revenue)], [t('orders'), num(now2.orders), num(was2.orders), num(now2.orders - was2.orders)], [t('profit'), money(now2.profit), money(was2.profit), money(now2.profit - was2.profit)]];
+        }
         else if (tab === 'stockval') { var by = self.stockRows(); cols = [{ h: t('category') }, { h: t('units'), c: 'n' }, { h: t('value_cost'), c: 'n' }]; var tc = 0; rows = Object.keys(by).map(function (k) { tc += by[k].cost; return [esc(SM.catName(k)), qtyS(SM.r3(by[k].qty)), money(by[k].cost)]; }); tot = [[t('value_cost'), money(tc), 1]]; }
         else { cols = [{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t(tab === 'profit' ? 'profit' : 'revenue'), c: 'n' }]; rows = self.prodRows().slice(0, 40).map(function (x) { return [pname(x[0]), qtyS(x[1].qty), money(tab === 'profit' ? x[1].profit : x[1].rev)]; }); if (tab === 'profit') tot = [[t('gross_profit'), money(d.a.gross)], [t('waste_loss'), '-' + money(d.a.waste)], [t('net_profit'), money(d.a.profit), 1]]; }
         return docHTML({ title: t('rep_' + tab), ts: Date.now(), meta: [[t('period'), esc(per)]], cols: cols.map(function (c, i) { return { h: c.h, c: (c.c || '') + (i === 0 ? ' k-nm' : '') + (i === cols.length - 1 ? ' k-line' : '') }; }), rows: rows, totals: tot });
@@ -1953,6 +2041,23 @@
         if (isNew) db.settings.branches.push({ id: SM.id('br', 'br'), name: [n0, n1] });
         else b.name = [n0, n1];
         SM.audit(isNew ? 'branch_add' : 'branch_edit', n0); SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
+      } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+  }
+
+  /* idea 21: book an expense against the shop */
+  function expenseForm(done) {
+    var cats = ['rent', 'power', 'buffet', 'daily', 'other'];
+    modal({ title: t('expense_add'),
+      body: '<div class="grid2">' + field(t('expense_cat'), '<select id="ex_cat">' + opts(cats.map(function (k) { return [k, t('exp_' + k)]; }), 'daily') + '</select>') +
+        field(t('expense_amt'), '<input id="ex_amt" type="number" min="0" step="0.01" data-autofocus>') + '</div>' +
+        field(t('note'), '<input id="ex_note" maxlength="80">', 'full') + '<div class="formerr" id="ferr" role="alert"></div>',
+      foot: [{ label: t('save'), cls: 'pri', fn: function () {
+        var amt = SM.r2(readNum($('#ex_amt')));
+        if (!(amt > 0)) { $('#ferr').textContent = t('err_qty'); return; }
+        var e = { id: SM.id('ex', 'ex'), ts: Date.now(), cat: $('#ex_cat').value, amt: amt, note: $('#ex_note').value.trim(), who: SM.me ? SM.me() : '' };
+        db.expenses = db.expenses || []; db.expenses.push(e);
+        SM.audit('expense', t('exp_' + e.cat) + ' - ' + amt); SM.save(); closeModal(); toast(t('expense_saved'), 'ok');
+        if (done) done(); else rerender();
       } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }
 
@@ -2161,7 +2266,7 @@
     function upd() { if (!W.pid) return; var p = SM.prod(W.pid), q = readNum($('#w_q')); $('#winfo').textContent = t('current_stock') + ': ' + t('loc_floor') + ' ' + qtyS(SM.stock(W.pid, 'floor')) + ' · ' + t('loc_room') + ' ' + qtyS(SM.stock(W.pid, 'room')); $('#w_loss').innerHTML = money(SM.r2(q * p.cost)); }
     function commit() {
       if (!W.pid) { $('#ferr').textContent = t('pick_product'); return; } var p = SM.prod(W.pid), l = $('#w_loc').value, q = readNum($('#w_q')); if (q <= 0) { $('#ferr').textContent = t('err_qty'); return; }
-      var go = function () { var w = { id: SM.id('w', 'waste'), ts: Date.now(), pid: p.id, qty: q, loc: l, reason: $('#w_r').value, cost: p.cost, note: $('#w_n').value }; db.waste.push(w); SM.move(p.id, l, -q, 'waste', w.id, t('wr_' + w.reason)); SM.save(); closeModal(); toast(t('waste_saved'), 'ok'); rerender(); };
+      var go = function () { var w = { id: SM.id('w', 'waste'), ts: Date.now(), pid: p.id, qty: q, loc: l, reason: $('#w_r').value, cost: SM.costOf(p), note: $('#w_n').value }; db.waste.push(w); SM.move(p.id, l, -q, 'waste', w.id, t('wr_' + w.reason)); SM.save(); closeModal(); toast(t('waste_saved'), 'ok'); rerender(); };
       if (SM.stock(p.id, l) - q < 0) { closeModal(); confirmBox(t('warn_negative', L(p.name), qtyS(SM.stock(p.id, l) - q)), go, { danger: true, yes: t('go_negative'), focusCancel: true }); return; } go();
     }
   }

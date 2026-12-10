@@ -2,7 +2,7 @@
  * Only the app shell is cached; sync traffic (/api, ?token=) always goes to the network.
  * Bump CACHE on every deploy that changes any shell file.
  */
-var CACHE = 'sahly-super-v3';
+var CACHE = 'sahly-super-v4';
 var ASSETS = ['./', './index.html', './app.css', './app.js', './core.js', './i18n.js', './sync.js'];
 var SHELL = ASSETS.map(function (a) { return new URL(a, self.location).pathname; });
 

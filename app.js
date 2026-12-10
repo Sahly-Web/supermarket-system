@@ -1144,21 +1144,25 @@
   }
 
   function transferForm(pid) {
-    var T = { from: 'room', lines: [] };
+    var T = { from: 'room', to: 'floor', lines: [] };
     function addLine(p, q) { var l = T.lines.filter(function (x) { return x.pid === p.id; })[0]; if (l) l.qty = SM.r3(l.qty + (q || 1)); else T.lines.push({ pid: p.id, qty: q || 1 }); draw(); }
     if (pid) T.lines.push({ pid: pid, qty: 1 });
     var m = modal({ title: t('transfer_stock'), wide: true, body: '<div id="trb"></div>', foot: [{ label: t('do_transfer'), cls: 'pri', fn: commit }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
     function draw() {
-      var to = T.from === 'room' ? 'floor' : 'room';
-      $('#trb').innerHTML = '<div class="inrow trdir"><b>' + esc(SM.locName(T.from)) + '</b>' + ic('swap') + '<b>' + esc(SM.locName(to)) + '</b><button type="button" class="btn ghost sm" id="trflip">' + t('flip') + '</button><button type="button" class="btn ghost sm" id="trsug">' + t('suggest_refill') + '</button></div>' +
+      if (T.to === T.from) T.to = SM.allLocs().filter(function (l) { return l !== T.from; })[0] || 'floor';
+      var locOpts = SM.allLocs().map(function (l) { return [l, SM.locName(l)]; });
+      $('#trb').innerHTML = '<div class="grid2">' + field(t('from_loc'), '<select id="tr_from">' + opts(locOpts, T.from) + '</select>') + field(t('to_loc'), '<select id="tr_to">' + opts(locOpts, T.to) + '</select>') + '</div>' +
+        '<div class="inrow trdir"><b>' + esc(SM.locName(T.from)) + '</b>' + ic('swap') + '<b>' + esc(SM.locName(T.to)) + '</b><button type="button" class="btn ghost sm" id="trflip">' + t('flip') + '</button><button type="button" class="btn ghost sm" id="trsug">' + t('suggest_refill') + '</button></div>' +
         pickerHTML('trp') + table([{ h: t('product') }, { h: t('available'), c: 'n' }, { h: t('qty'), c: 'n' }, { h: '', c: 'act' }], T.lines.map(function (l) {
           var p = SM.prod(l.pid), av = SM.stock(l.pid, T.from);
           return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>', '<span class="' + (l.qty > av ? 'neg' : '') + '">' + qtyS(av) + '</span>', '<input class="qty" type="number" min="0" step="' + (p.unit === 'kg' ? '0.001' : '1') + '" value="' + l.qty + '" data-q="' + l.pid + '">', '<button class="iconbtn" data-rm="' + l.pid + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
         }), { empty: t('add_lines_hint'), stack: false }) + '<div class="formerr" id="ferr" role="alert"></div>';
       var el = $('#trb');
-      $('#trflip', el).onclick = function () { T.from = to; T.lines.forEach(function (l) { l.qty = Math.min(l.qty, Math.max(0, SM.stock(l.pid, T.from))) || l.qty; }); draw(); };
+      $('#tr_from', el).onchange = function (e) { T.from = e.target.value; if (T.to === T.from) T.to = SM.allLocs().filter(function (l) { return l !== T.from; })[0] || 'floor'; draw(); };
+      $('#tr_to', el).onchange = function (e) { T.to = e.target.value; draw(); };
+      $('#trflip', el).onclick = function () { var was = T.from; T.from = T.to; T.to = was; T.lines.forEach(function (l) { l.qty = Math.min(l.qty, Math.max(0, SM.stock(l.pid, T.from))) || l.qty; }); draw(); };
       $('#trsug', el).onclick = function () {
-        T.from = 'room'; T.lines = []; db.products.forEach(function (p) { if (!p.active) return; var f = SM.stock(p.id, 'floor'), r = SM.stock(p.id, 'room'); if (f <= SM.thr(p, 'floor') && r > 0) { var want = Math.min(r, Math.max(1, Math.ceil(SM.thr(p, 'floor') * 2 - f))); T.lines.push({ pid: p.id, qty: want }); } });
+        T.from = 'room'; T.to = 'floor'; T.lines = []; db.products.forEach(function (p) { if (!p.active) return; var f = SM.stock(p.id, 'floor'), r = SM.stock(p.id, 'room'); if (f <= SM.thr(p, 'floor') && r > 0) { var want = Math.min(r, Math.max(1, Math.ceil(SM.thr(p, 'floor') * 2 - f))); T.lines.push({ pid: p.id, qty: want }); } });
         if (!T.lines.length) toast(t('no_refill'), 'ok'); draw();
       };
       wirePicker(el, 'trp', function (p) { addLine(p, 1); setTimeout(function () { var i = $('#trp'); if (i) i.focus(); }, 0); });
@@ -1167,11 +1171,13 @@
     }
     draw(); setTimeout(function () { var i = $('#trp'); if (i) i.focus(); }, 30);
     function commit() {
-      var to = T.from === 'room' ? 'floor' : 'room', ls = T.lines.filter(function (l) { return l.qty > 0; });
+      var to = T.to, ls = T.lines.filter(function (l) { return l.qty > 0; });
+      if (T.from === T.to) { $('#ferr').textContent = t('transfer_same_loc'); return; }
       if (!ls.length) { $('#ferr').textContent = t('add_lines_hint'); return; }
       for (var i = 0; i < ls.length; i++) { var av = SM.stock(ls[i].pid, T.from); if (ls[i].qty > av) { $('#ferr').textContent = t('err_transfer_over', L(SM.prod(ls[i].pid).name), qtyS(av)); return; } }
       var ref = 'TR-' + String(SM.id('', 'tr')).padStart(3, '0');
       ls.forEach(function (l) { SM.move(l.pid, T.from, -l.qty, 'transfer', ref, SM.locName(T.from) + ' → ' + SM.locName(to)); SM.move(l.pid, to, l.qty, 'transfer', ref, SM.locName(T.from) + ' → ' + SM.locName(to)); });
+      SM.audit('transfer', ref + ' · ' + SM.locName(T.from) + ' → ' + SM.locName(to) + ' · ' + num(ls.length));
       SM.save(); closeModal(); toast(t('transfer_done', ref), 'ok'); rerender();
     }
   }
@@ -1368,6 +1374,7 @@
       if (short) { po.status = 'ordered'; po.partial = true; } else { po.status = 'received'; po.recvAt = Date.now(); }
       po.paid = SM.r2(Math.min(paid, SM.r2(got))); var s = SM.find('suppliers', po.sup); if (s) s.balance = SM.r2(s.balance + po.total - paid);
       SM.save(); closeModal();
+      ordersCheck();
       var base = short ? t('received_partial_ok', po.no, num(short)) : t('received_ok', po.no);
       if (ups.length) toast(base + ' · ' + t('price_up', num(ups.length), ups[0].n, num(ups[0].old), num(ups[0].c)), 'warn');
       else toast(base, short ? 'warn' : 'ok');
@@ -1415,15 +1422,98 @@
       } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }
 
+  /* ================= supplier returns (idea 33) ================= */
+  function supRetForm(s) {
+    if (!s) return;
+    var T = { lines: [] };
+    modal({ title: t('sup_ret') + ' — ' + esc(L(s.name)), wide: true, body: '<div id="srb"></div>',
+      foot: [{ label: t('sup_ret_do'), cls: 'pri', fn: commit }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+    draw();
+    function draw() {
+      var tot = T.lines.reduce(function (a, l) { var p = SM.prod(l.pid); return a + (p ? p.cost * l.qty : 0); }, 0);
+      $('#srb').innerHTML = '<p class="hint">' + t('sup_ret_hint') + '</p>' + pickerHTML('srp') +
+        table([{ h: t('product') }, { h: t('on_hand'), c: 'n' }, { h: t('qty'), c: 'n' }, { h: t('cost'), c: 'n' }, { h: '', c: 'act' }], T.lines.map(function (l, i) {
+          var p = SM.prod(l.pid); if (!p) return ['', '', '', '', ''];
+          return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>', qtyS(SM.stockTotal(p.id)), '<input class="qty" type="number" min="0" step="' + (p.unit === 'kg' ? '0.001' : '1') + '" value="' + l.qty + '" data-rq="' + i + '">', money(p.cost), '<button class="iconbtn" data-rm="' + i + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
+        }), { empty: t('add_lines_hint'), stack: false }) +
+        '<div class="grid2">' + field(t('reason'), '<select id="sr_why">' + opts(['damaged', 'expired', 'wrong', 'other'].map(function (k) { return [k, t('srr_' + k)]; }), 'damaged') + '</select>') + field(t('note'), '<input id="sr_note" maxlength="80">') + '</div>' +
+        '<div class="invtot"><div class="big"><span>' + t('total') + '</span><b>' + money(tot) + '</b></div></div><div class="formerr" id="ferr" role="alert"></div>';
+      wirePicker($('#srb'), 'srp', function (p) { var l = T.lines.filter(function (x) { return x.pid === p.id; })[0]; if (l) l.qty += 1; else T.lines.push({ pid: p.id, qty: 1 }); draw(); });
+      $('#srb').addEventListener('input', function (e) { var i = e.target.dataset.rq; if (i != null) { T.lines[+i].qty = Math.max(0, readNum(e.target)); } });
+      $('#srb').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) { T.lines.splice(+b.dataset.rm, 1); draw(); } });
+    }
+    function commit() {
+      var why = $('#sr_why').value, note = $('#sr_note').value.trim();
+      var lines = T.lines.filter(function (l) { return l.qty > 0 && SM.prod(l.pid); });
+      if (!lines.length) { $('#ferr').textContent = t('err_qty'); return; }
+      db.seq.supret = (db.seq.supret || 0) + 1;
+      var no = 'SR-' + db.seq.supret, tot = 0;
+      var rows = lines.map(function (l) {
+        var p = SM.prod(l.pid), amt = SM.r2(p.cost * l.qty); tot += amt;
+        SM.move(l.pid, 'room', -l.qty, 'supret', no, t('srr_' + why));
+        return { pid: l.pid, qty: SM.r3(l.qty), cost: p.cost, amt: amt };
+      });
+      tot = SM.r2(tot);
+      s.balance = SM.r2(s.balance - tot);
+      db.supRet.unshift({ id: SM.id('sr', 'supret'), no: no, ts: Date.now(), sup: s.id, lines: rows, total: tot, reason: why, note: note, who: SM.actor() });
+      SM.audit('sup_ret', no + ' · ' + L(s.name) + ' · ' + SM.moneyTxt(tot));
+      SM.save(); closeModal(); toast(t('sup_ret_done', no), 'ok'); rerender();
+    }
+  }
+
+  /* ================= customer orders (idea 43) ================= */
+  function orderNo() { db.seq.custOrder = (db.seq.custOrder || 0) + 1; return 'CO-' + db.seq.custOrder; }
+  function ordersWaiting() { return (db.custOrders || []).filter(function (o) { return o.status === 'waiting'; }); }
+  function ordersReady() { return (db.custOrders || []).filter(function (o) { return o.status === 'ready'; }); }
+  function ordersCheck() {
+    var hit = [];
+    ordersWaiting().forEach(function (o) { if (SM.stockTotal(o.pid) > 0) { o.status = 'ready'; o.readyTs = Date.now(); hit.push(o); } });
+    if (hit.length) { SM.save(); toast(t('order_arrived_n', num(hit.length)), 'ok'); }
+    return hit;
+  }
+  function orderForm() {
+    var custOpts = db.customers.map(function (c) { return [c.id, L(c.name)]; });
+    var T = { pid: '' };
+    modal({ title: t('order_new'), body: '<p class="hint">' + t('order_hint') + '</p>' +
+      field(t('customer'), '<select id="co_cust">' + opts([['', t('walkin')]].concat(custOpts), '') + '</select>') +
+      pickerHTML('co_p', t('product')) + '<div id="co_sel" class="hint"></div>' +
+      field(t('qty'), '<input id="co_qty" type="number" min="0.001" step="0.001" value="1">') +
+      field(t('note'), '<input id="co_note" maxlength="80">', 'full') + '<div class="formerr" id="ferr" role="alert"></div>',
+      foot: [{ label: t('save'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: closeModal }],
+      onOpen: function (el) {
+        wirePicker(el, 'co_p', function (p) { T.pid = p.id; $('#co_sel', el).innerHTML = pname(p) + ' · ' + t('on_hand') + ': ' + qtyS(SM.stockTotal(p.id)); });
+      } });
+    function go() {
+      if (!T.pid) { $('#ferr').textContent = t('order_need_item'); return; }
+      var q = Math.max(0.001, readNum($('#co_qty')));
+      db.custOrders.unshift({ id: SM.id('co', 'cord'), no: orderNo(), ts: Date.now(), cust: $('#co_cust').value || '', pid: T.pid, qty: SM.r3(q), note: $('#co_note').value.trim(), status: 'waiting', who: SM.actor() });
+      SM.audit('order_new', orderNo() + ' · ' + L(SM.prod(T.pid).name));
+      SM.save(); closeModal(); toast(t('order_saved'), 'ok'); rerender();
+    }
+  }
+  function ordersCard() {
+    var list = (db.custOrders || []).filter(function (o) { return o.status !== 'done' && o.status !== 'cancelled'; });
+    var ready = list.filter(function (o) { return o.status === 'ready'; }).length;
+    return '<div class="cardhead"><h3>' + t('orders_title') + ' <span class="sub">(' + num(list.length) + (ready ? ' · ' + t('orders_ready_n', num(ready)) : '') + ')</span></h3>' +
+      '<button class="btn ghost sm" data-act="order">' + ic('plus') + t('order_new') + '</button></div>' +
+      table([{ h: t('order_no') }, { h: t('customer') }, { h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('date') }, { h: t('status') }, { h: '', c: 'act' }], list.map(function (o) {
+        var p = SM.prod(o.pid), c = o.cust ? SM.find('customers', o.cust) : null;
+        return ['<b class="ltr">' + esc(o.no) + '</b>', c ? esc(L(c.name)) : t('walkin'), p ? pname(p) : '-', qtyF(o.qty, p ? p.unit : 'pc'), dts(o.ts),
+          o.status === 'ready' ? badge(t('order_ready'), 'ok') : badge(t('order_wait'), 'warn'),
+          (o.status === 'ready' ? '<button class="btn ghost sm" data-act="orddone" data-id="' + o.id + '">' + t('order_done') + '</button> ' : '') + '<button class="btn ghost sm" data-act="ordcancel" data-id="' + o.id + '">' + t('cancel') + '</button>'];
+      }), { empty: t('orders_empty') });
+  }
+
   V.suppliers = {
     render: function () {
       return head('nav_suppliers', 'suppliers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_supplier') + '</button>') + '<div class="card">' +
         table([{ h: t('supplier') }, { h: t('phone') }, { h: t('orders'), c: 'n' }, { h: t('balance_due'), c: 'n' }, { h: '', c: 'act' }], db.suppliers.map(function (s) {
           var n = db.pos.filter(function (p) { return p.sup === s.id; }).length;
-          return ['<b>' + esc(L(s.name)) + '</b>', '<span class="ltr">' + esc(s.phone) + '</span>', num(n), '<b class="' + (s.balance > 0 ? 'neg' : '') + '">' + money(s.balance) + '</b>', '<button class="btn ghost sm" data-act="stmt" data-id="' + s.id + '">' + ic('doc') + t('sup_stmt') + '</button> <button class="btn ghost sm" data-act="edit" data-id="' + s.id + '">' + ic('edit') + t('edit') + '</button> <button class="btn ghost sm" data-act="pay" data-id="' + s.id + '">' + ic('cash') + t('pay_supplier') + '</button>'];
+          return ['<b>' + esc(L(s.name)) + '</b>', '<span class="ltr">' + esc(s.phone) + '</span>', num(n), '<b class="' + (s.balance > 0 ? 'neg' : '') + '">' + money(s.balance) + '</b>', '<button class="btn ghost sm" data-act="stmt" data-id="' + s.id + '">' + ic('doc') + t('sup_stmt') + '</button> <button class="btn ghost sm" data-act="sret" data-id="' + s.id + '">' + ic('trash') + t('sup_ret') + '</button> <button class="btn ghost sm" data-act="edit" data-id="' + s.id + '">' + ic('edit') + t('edit') + '</button> <button class="btn ghost sm" data-act="pay" data-id="' + s.id + '">' + ic('cash') + t('pay_supplier') + '</button>'];
         })) + '</div>';
     },
-    bind: function (m) { m.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act; if (a === 'new') partyForm('suppliers'); else if (a === 'edit') partyForm('suppliers', SM.find('suppliers', b.dataset.id)); else if (a === 'pay') supPayForm(SM.find('suppliers', b.dataset.id)); else if (a === 'stmt') supStatement(SM.find('suppliers', b.dataset.id)); }); }
+    bind: function (m) { m.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act; if (a === 'new') partyForm('suppliers'); else if (a === 'edit') partyForm('suppliers', SM.find('suppliers', b.dataset.id)); else if (a === 'pay') supPayForm(SM.find('suppliers', b.dataset.id)); else if (a === 'stmt') supStatement(SM.find('suppliers', b.dataset.id)); else if (a === 'sret') supRetForm(SM.find('suppliers', b.dataset.id)); }); }
   };
   /* idea 42: what this supplier supplied, what was paid, and what is still owed */
   function supStatementRows(s) {
@@ -1480,6 +1570,7 @@
       return head('nav_customers', 'customers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_customer') + '</button>') +
         '<div class="kpis">' + kpi(t('credit_balance'), money(balTot), t('nav_customers') + ': ' + num(db.customers.length)) + kpi(t('credit_note'), money(openTot), t('credit_open_n', num(open.length)), open.length ? 'warn' : '') + '</div>' +
         '<div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_customers')) + '" value="' + esc(S.q) + '" autocomplete="off"></div></div><div id="res">' + this.list() + '</div></div>' +
+        '<div class="card">' + ordersCard() + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('credit_note') + '</h3><button class="btn ghost sm" data-act="cnote">' + ic('plus') + t('credit_add') + '</button></div><p class="hint">' + t('credit_note_sub') + '</p>' + this.notes() + '</div>';
     },
     list: function () {
@@ -1497,6 +1588,10 @@
     bind: function (m) {
       var self = this; $('#q', m).addEventListener('input', debounce(function (e) { S.q = e.target.value; $('#res', m).innerHTML = self.list(); }, 120));
       m.addEventListener('click', function (e) {
+        var ob = e.target.closest('[data-act]');
+        if (ob && ob.dataset.act === 'order') { orderForm(); return; }
+        if (ob && ob.dataset.act === 'orddone') { var o1 = SM.find('custOrders', ob.dataset.id); if (o1) { o1.status = 'done'; o1.doneTs = Date.now(); SM.audit('order_done', o1.no); SM.save(); toast(t('saved'), 'ok'); rerender(); } return; }
+        if (ob && ob.dataset.act === 'ordcancel') { var o2 = SM.find('custOrders', ob.dataset.id); if (o2) { o2.status = 'cancelled'; SM.audit('order_cancel', o2.no); SM.save(); rerender(); } return; }
         var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
         if (a === 'new') partyForm('customers'); else if (a === 'edit') partyForm('customers', SM.find('customers', b.dataset.id));
         else if (a === 'view') custView(SM.find('customers', b.dataset.id));
@@ -1805,6 +1900,12 @@
         '<div class="card"><h3>' + t('pos_settings') + '</h3><div class="grid2">' + field(t('vat_rate'), '<input id="s_vat" type="number" min="0" max="50" step="0.5" value="' + s.vat + '">') + field(t('pos_loc'), '<select id="s_loc">' + opts([['floor', t('loc_floor')], ['room', t('loc_room')]], s.posLoc) + '</select>', '', t('pos_loc_hint')) +
         field(t('default_fmt'), '<select id="s_fmt">' + opts(FMTS.map(function (f) { return [f.k, fmtLabel(f)]; }), s.fmt) + '</select>') + field(t('max_disc'), '<input id="s_mdisc" type="number" min="0" max="100" step="1" value="' + (+s.maxDisc || 0) + '">') + field(t('lock_min'), '<input id="s_lock" type="number" min="0" max="60" step="1" value="' + (+s.lockMin || 0) + '">') + field(t('tax_no'), '<input id="s_taxno" class="ltr" maxlength="20" value="' + esc(s.taxNo || '') + '">') + field(t('low_default'), '<input id="s_low" type="number" min="0" value="' + s.lowDefault + '">') + '<label class="chk full"><input type="checkbox" id="s_snd"' + (s.sound ? ' checked' : '') + '> ' + t('scan_sound') + '</label></div>' +
         '<div class="rowbtns"><button class="btn pri" data-act="save">' + t('save') + '</button></div></div></div>' +
+        '<div class="card"><h3>' + t('branches_title') + '</h3><p class="hint">' + t('branches_hint') + '</p>' +
+        table([{ h: t('branch_name') }, { h: t('qty'), c: 'n' }, { h: '', c: 'act' }], SM.branches().map(function (b) {
+          var units = db.products.reduce(function (x, p) { return x + SM.stock(p.id, b.id); }, 0);
+          return ['<b>' + esc(L(b.name)) + '</b>', qtyS(units), '<button class="btn ghost sm" data-act="bred" data-id="' + b.id + '">' + t('edit') + '</button> <button class="btn ghost sm" data-act="brdel" data-id="' + b.id + '">' + t('delete') + '</button>'];
+        }), { empty: t('branches_none') }) +
+        '<div class="rowbtns"><button class="btn ghost" data-act="bradd">' + ic('plus') + t('branch_add') + '</button></div></div>' +
         '<div class="card"><h3>' + t('tiers_title') + '</h3><p class="hint">' + t('tiers_hint') + '</p><div class="grid2">' + s.tiers.map(function (x) { return field(t('tier_pct_f', L(x.name)), '<input id="s_tier_' + x.id + '" type="number" min="0" max="90" step="0.5" value="' + x.pct + '">'); }).join('') + '</div></div>' +
         '<div class="card"><h3>' + t('audit_title') + '</h3><p class="hint">' + t('audit_hint') + '</p><div class="rowbtns"><button class="btn ghost" data-act="audit">' + ic('clock') + t('audit_btn') + '</button></div></div>' +
         '<div class="card"><h3>' + t('data_title') + '</h3><p class="hint">' + t('data_hint') + '</p><div class="rowbtns"><button class="btn ghost" data-act="backup">' + ic('download') + t('backup') + '</button><label class="btn ghost filebtn">' + t('restore') + '<input type="file" id="s_file" accept="application/json" hidden></label><button class="btn danger-o" data-act="reset">' + t('reset_demo') + '</button></div></div>' +
@@ -1816,6 +1917,16 @@
         if (a === 'save') {
           s.name = [$('#s_n0').value.trim() || s.name[0], $('#s_n1').value.trim() || s.name[1]]; s.addr = [$('#s_a0').value.trim(), $('#s_a1').value.trim()]; s.phone = $('#s_ph').value.trim(); s.taxNo = $('#s_tx').value.trim(); s.footer = [$('#s_f0').value.trim(), $('#s_f1').value.trim()];
           s.maxDisc = Math.max(0, Math.min(100, readNum($('#s_mdisc')))); s.lockMin = Math.max(0, Math.min(60, readNum($('#s_lock')))); s.taxNo = ($('#s_taxno').value || '').trim(); SM.audit('settings', t('nav_settings')); s.vat = Math.max(0, readNum($('#s_vat'))); s.posLoc = $('#s_loc').value; s.fmt = $('#s_fmt').value; s.lowDefault = Math.max(0, readNum($('#s_low'))); s.sound = $('#s_snd').checked; s.tiers.forEach(function (x) { var el = $('#s_tier_' + x.id); if (el) x.pct = Math.min(90, Math.max(0, readNum(el))); }); SM.save(); toast(t('saved'), 'ok');
+        } else if (a === 'bradd') branchForm(null);
+        else if (a === 'bred') branchForm(SM.branches().filter(function (x) { return x.id === b.dataset.id; })[0]);
+        else if (a === 'brdel') {
+          var bid = b.dataset.id, bn = SM.locName(bid);
+          var units = db.products.reduce(function (x, p) { return x + SM.stock(p.id, bid); }, 0);
+          if (units > 0.0005) { toast(t('branch_has_stock', bn, qtyS(units)), 'warn'); return; }
+          confirmBox(t('branch_del_confirm', bn), function () {
+            db.settings.branches = SM.branches().filter(function (x) { return x.id !== bid; });
+            SM.audit('branch_del', bn); SM.save(); toast(t('saved'), 'ok'); rerender();
+          }, { danger: true, yes: t('delete') });
         } else if (a === 'audit') auditModal();
         else if (a === 'backup') SM.download('sahly-super-backup.json', JSON.stringify(db), 'application/json');
         else if (a === 'reset') confirmBox(t('reset_confirm'), function () { SM.reset(); db = SM.db(); cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 }; toast(t('reset_done'), 'ok'); show('dash'); }, { danger: true, yes: t('reset_demo') });
@@ -1826,6 +1937,24 @@
       });
     }
   };
+
+  /* idea 32: add / rename a branch (extra stock location) */
+  function branchForm(b) {
+    var isNew = !b;
+    modal({ title: isNew ? t('branch_add') : t('branch_edit'),
+      body: field(t('branch_name'), '<input id="b_n0" lang="ar" dir="rtl" maxlength="40" data-autofocus value="' + esc(b ? b.name[0] : '') + '">') +
+        field(t('branch_name_en'), '<input id="b_n1" lang="en" dir="ltr" maxlength="40" value="' + esc(b ? b.name[1] : '') + '">') +
+        '<p class="hint">' + t('branch_hint') + '</p><div class="formerr" id="ferr" role="alert"></div>',
+      foot: [{ label: t('save'), cls: 'pri', fn: function () {
+        var n0 = $('#b_n0').value.trim(), n1 = $('#b_n1').value.trim();
+        if (!n0 && !n1) { $('#ferr').textContent = t('err_name'); return; }
+        if (!n0) n0 = n1; if (!n1) n1 = n0;
+        db.settings.branches = db.settings.branches || [];
+        if (isNew) db.settings.branches.push({ id: SM.id('br', 'br'), name: [n0, n1] });
+        else b.name = [n0, n1];
+        SM.audit(isNew ? 'branch_add' : 'branch_edit', n0); SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
+      } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+  }
 
   function auditModal() {
     var rows = (db.audit || []).slice(0, 400);

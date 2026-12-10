@@ -613,7 +613,7 @@
   function dStat(st) { var x = DST[st] || DST.new; return badge(x[0], x[1]); }
   function todayDeliveries() { var t0 = todayStart(); return dList().filter(function (x) { return x.ts >= t0; }); }
   function deliveryCard() {
-    var rows = todayDeliveries().slice().sort(function (a, b) { return b.ts - a.ts; });
+    var rows = dlFiltered(todayDeliveries().slice().sort(function (a, b) { return b.ts - a.ts; }));
     var fees = rows.reduce(function (a, x) { return a + (x.fee || 0); }, 0);
     var done = rows.filter(function (x) { return x.status === 'done'; }).length;
     var back = rows.filter(function (x) { return x.status === 'back'; }).length;
@@ -631,6 +631,7 @@
       '<button class="btn pri" data-x3="dladd">' + ic('plus') + A('أضف توصيل', 'Add delivery') + '</button></div>' +
       '<div class="inrow"><label class="fld"><span>' + A('الحد الأدنى للطلب الأونلاين', 'Minimum online order') + '</span><input id="dl_min" type="number" min="0" step="5" value="' + (minOrder() || '') + '"></label>' +
       '<button class="btn ghost" data-x3="dlsave">' + t('save') + '</button></div>' +
+      dlChips() +
       table([{ h: A('الطلب', 'Order') }, { h: A('العميل', 'Customer') }, { h: A('المنطقة', 'Zone') }, { h: A('الرسوم', 'Fee'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('المندوب', 'Courier') }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
         rows.slice(0, 40).map(function (x) {
           return ['<b dir="ltr">' + esc(x.no) + '</b><div class="sub">' + esc(x.slot || '') + '</div>',
@@ -1073,6 +1074,53 @@
   var oldInv10 = V.inventory.render;
   V.inventory.render = function () { return oldInv10.apply(this, arguments) + lotsCard(); };
 
+  /* ================= 114: online orders section filter ================= */
+  var DLFILTER = 'all';
+  function dlFiltered(rows) {
+    if (DLFILTER === 'delivery') return rows.filter(function (x) { return (x.type || 'delivery') === 'delivery'; });
+    if (DLFILTER === 'pickup') return rows.filter(function (x) { return x.type === 'pickup'; });
+    if (DLFILTER === 'back') return rows.filter(function (x) { return x.status === 'back'; });
+    return rows;
+  }
+  function dlChips() {
+    var rows = todayDeliveries();
+    var n = function (k) { return k === 'all' ? rows.length : rows.filter(function (x) { return k === 'delivery' ? (x.type || 'delivery') === 'delivery' : k === 'pickup' ? x.type === 'pickup' : x.status === 'back'; }).length; };
+    return '<div class="chips scroll" role="group" aria-label="' + esc(A('فلترة الطلبات', 'Filter orders')) + '">' +
+      [['all', A('كل الطلبات', 'All orders')], ['delivery', A('توصيل', 'Delivery')], ['pickup', A('استلام', 'Pickup')], ['back', A('مرتجع', 'Returned')]].map(function (c) {
+        return '<button type="button" class="chip' + (DLFILTER === c[0] ? ' on' : '') + '" data-x3="dlfilter" data-id="' + c[0] + '">' + esc(c[1]) + ' (' + num(n(c[0])) + ')</button>';
+      }).join('') + '</div>';
+  }
+
+  /* ================= 127: alert when received goods are close to expiry ================= */
+  function nearExpLots(days) {
+    var out = [], from = Date.now() - 30 * 86400e3;
+    (DB().pos || []).forEach(function (po) {
+      if (po.status !== 'received' && !po.recvAt) return;
+      var ts = po.recvAt || po.ts;
+      if (ts < from) return;
+      (po.lines || []).forEach(function (l) {
+        var p = SM.prod(l.pid); if (!p || !p.exp) return;
+        var d = daysTo(p.exp);
+        if (d === null || d > days) return;
+        out.push({ p: p, d: d, qty: l.qty, cost: l.cost, no: po.no, sup: po.sup, ts: ts });
+      });
+    });
+    out.sort(function (a, b) { return a.d - b.d; });
+    return out;
+  }
+  function nearExpCard() {
+    var rows = nearExpLots(30), val = rows.reduce(function (a, x) { return a + x.qty * x.cost; }, 0);
+    var late = rows.filter(function (x) { return x.d <= 7; }).length;
+    return '<div class="card"><div class="cardhead"><h3>' + A('تنبيه: بضاعة وصلت قريبة الانتهاء', 'Alert: goods arrived close to expiry') + '</h3>' + (late ? badge(num(late) + ' ' + A('أقل من أسبوع', 'under a week'), 'bad') : badge(num(rows.length) + ' ' + A('صنف', 'items'), 'warn')) + '</div>' +
+      '<p class="hint">' + A('أصناف استلمتها من موردين في آخر 30 يوم وصلت وهي قريبة تنتهي. راجعها مع المورد قبل ما تدفع الفاتورة كاملة (' + money(SM.r2(val)) + ' في الخطر).', 'Items received from suppliers in the last 30 days that arrived close to expiry. Take it up with the supplier before paying the invoice in full (' + money(SM.r2(val)) + ' at risk).') + '</p>' +
+      table([{ h: A('الفاتورة', 'PO') }, { h: A('المورد', 'Supplier') }, { h: t('product') }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('الصلاحية', 'Expiry') }, { h: A('باقي أيام', 'Days'), c: 'n' }, { h: A('القيمة', 'Value'), c: 'n' }],
+        rows.slice(0, 25).map(function (x) {
+          return ['<b dir="ltr">' + esc(x.no) + '</b>', esc(supNameOf2(x.sup)), pname(x.p), qtyS(x.qty), '<span class="cd">' + esc(x.p.exp) + '</span>', '<b class="' + (x.d <= 7 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>', money(SM.r2(x.qty * x.cost))];
+        }), { empty: A('مفيش بضاعة وصلت قريبة الانتهاء', 'No goods arrived close to expiry') }) + '</div>';
+  }
+  var oldPur11 = V.purchases.render;
+  V.purchases.render = function () { return oldPur11.apply(this, arguments) + nearExpCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1105,6 +1153,7 @@
     if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
     if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
     if (act === 'trimcalc') { trimCalc(); e.preventDefault(); return; }
+    if (act === 'dlfilter') { DLFILTER = id || 'all'; rerender(); e.preventDefault(); return; }
     if (act === 'trimsave') { trimSave(); e.preventDefault(); return; }
     if (act === 'catwa') { waCatalogue(); e.preventDefault(); return; }
     if (act === 'dlsave') { DB().settings.minOrder = Math.max(0, X.readNum(document.getElementById('dl_min')) || 0); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
@@ -1128,7 +1177,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 14, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 15, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

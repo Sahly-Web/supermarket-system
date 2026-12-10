@@ -2021,6 +2021,14 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"price_up_short": [
+"أعلى من آخر سعر",
+"Above last price"
+],
+"price_up": [
+"سعر الشراء زاد في {0} صنف. أولهم {1}: من {2} إلى {3}.",
+"Purchase price went up on {0} item(s). First: {1}, from {2} to {3}."
+],
 "sup_prices": [
 "أسعار الشراء من الموردين (آخر سعر استلمته)",
 "Purchase prices by supplier (last price received)"

@@ -1286,7 +1286,7 @@
       return h + cur + '<div class="card"><h3>' + t('shift_history') + '</h3>' + table([{ h: '#' }, { h: t('cashier') }, { h: t('opened') }, { h: t('closed') }, { h: t('expected_cash'), c: 'n' }, { h: t('counted_cash'), c: 'n' }, { h: t('difference'), c: 'n' }, { h: '', c: 'act' }], hist.map(function (x) {
         var diff = SM.r2(x.counted - x.expected);
         return ['<b>' + num(x.no) + '</b>', esc(L(x.cashier)), dtcell(x.openedAt), dtcell(x.closedAt), money(x.expected), money(x.counted), '<b class="' + (diff < 0 ? 'neg' : (diff > 0 ? 'pos' : '')) + '">' + (diff > 0 ? '+' : '') + money(diff) + '</b>', '<button class="btn ghost sm" data-act="rep" data-id="' + x.id + '">' + ic('print') + t('report') + '</button>'];
-      }), { empty: t('no_data') }) + '</div>';
+      }), { empty: t('no_data'), cls: 'tfx' }) + '</div>';
     },
     recon: function (sh, tt) {
       return '<table class="recon"><tbody><tr><td>' + t('opening_cash') + '</td><td>' + money(sh.opening) + '</td></tr><tr><td>' + t('cash_sales') + '</td><td>' + money(tt.cash) + '</td></tr><tr><td>' + t('cash_refunds') + '</td><td>-' + money(tt.refCash) + '</td></tr><tr><td>' + t('cash_in') + '</td><td>' + money(tt.cin) + '</td></tr><tr><td>' + t('cash_out') + '</td><td>-' + money(tt.cout) + '</td></tr><tr class="big"><td>' + t('expected_cash') + '</td><td>' + money(tt.expected) + '</td></tr><tr class="sep"><td>' + t('card_sales') + '</td><td>' + money(tt.card) + '</td></tr><tr><td>' + t('wallet_sales') + '</td><td>' + money(tt.wallet) + '</td></tr></tbody></table>';

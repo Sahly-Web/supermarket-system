@@ -1365,6 +1365,30 @@ SM.D = {
 "مبيعات إنستاباي",
 "InstaPay sales"
 ],
+"tier_label": [
+"فئة السعر",
+"Price tier"
+],
+"tier_retail": [
+"قطاعي",
+"Retail"
+],
+"tier_price_f": [
+"سعر {0} (اختياري)",
+"{0} price (optional)"
+],
+"tiers_title": [
+"فئات الأسعار (جملة)",
+"Price tiers (wholesale)"
+],
+"tiers_hint": [
+"النسبة دي بتتخصم من سعر القطاعي تلقائي لو الصنف ملوش سعر مكتوب للفئة. وممكن تكتب سعر خاص لأي صنف من شاشة الصنف.",
+"This percent comes off the retail price when a product has no tier price of its own. A product can have its own tier price in its edit form."
+],
+"tier_pct_f": [
+"خصم {0} %",
+"{0} discount %"
+],
 "pay_state_paid": [
 "مدفوعة بالكامل",
 "Fully paid"

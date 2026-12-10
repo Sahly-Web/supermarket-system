@@ -2021,6 +2021,18 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"sup_prices": [
+"أسعار الشراء من الموردين (آخر سعر استلمته)",
+"Purchase prices by supplier (last price received)"
+],
+"last_price": [
+"آخر سعر من المورد",
+"Last price from this supplier"
+],
+"cheapest_from": [
+"أرخص من",
+"Cheapest at"
+],
 "pack_price": [
 "سعر الكرتونة",
 "Carton price"

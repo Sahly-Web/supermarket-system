@@ -387,6 +387,13 @@
       '<button class="btn pri" data-x3="dgsave">' + t('save') + '</button></div></div>';
   }
 
+  /* tabs row: 10 tabs in one row overflowed and clipped the last one */
+  (function () {
+    var st = document.createElement('style'); st.id = 'x3css';
+    st.textContent = '.tabs{flex-wrap:wrap;row-gap:6px;overflow:visible}';
+    document.head.appendChild(st);
+  })();
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard(); };
@@ -411,7 +418,7 @@
   });
   setTimeout(netBanner, 1200);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 3, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 4, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

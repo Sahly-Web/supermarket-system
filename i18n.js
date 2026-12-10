@@ -2752,5 +2752,29 @@ SM.D = {
 "daily_refresh": [
 "حدّث الأرقام",
 "Refresh numbers"
+],
+"wl_btn": [
+"ليبل وزن",
+"Weight label"
+],
+"wl_title": [
+"ليبل وزن",
+"Weight label"
+],
+"wl_hint": [
+"الليبل فيه باركود شايل الوزن. الكاشير يمسحه فيقرا الوزن والسعر لوحده، من غير ما يكتب حاجة.",
+"The label carries the weight inside the barcode. Scanning it puts the weight and the price in the cart with no typing."
+],
+"wl_weight": [
+"الوزن (كجم)",
+"Weight (kg)"
+],
+"wl_bad": [
+"اكتب وزن أكبر من صفر",
+"Enter a weight above zero"
+],
+"wl_none": [
+"مفيش أصناف وزنية مضافة",
+"No weighed items yet"
 ]
 };

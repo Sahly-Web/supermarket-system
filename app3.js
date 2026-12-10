@@ -368,7 +368,11 @@
   /* ================= 102: Latin or Arabic digits ================= */
   var ARD = '٠١٢٣٤٥٦٧٨٩';
   function wantLatin() { return DB().settings.digits === 'en'; }
-  function toLat(v) { return wantLatin() ? String(v).replace(/[٠-٩]/g, function (c) { return String(ARD.indexOf(c)); }) : v; }
+  function toLat(v) {
+    if (!wantLatin()) return v;
+    return String(v).replace(/[٠-٩]/g, function (c) { return String(ARD.indexOf(c)); })
+      .replace(/\u066B/g, '.').replace(/\u066C/g, ',');
+  }
   var oNum = SM.num, oMoney = SM.money, oMTxt = SM.moneyTxt, oPct = SM.pct, oDateF = SM.dateF, oTimeF = SM.timeF, oDtF = SM.dtF;
   SM.num = function () { return toLat(oNum.apply(null, arguments)); };
   SM.money = function () { return toLat(oMoney.apply(null, arguments)); };
@@ -441,7 +445,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 5, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 6, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

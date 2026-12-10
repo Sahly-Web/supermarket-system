@@ -1298,11 +1298,164 @@
   var oldPur14 = V.purchases.render;
   V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard(); };
 
+  /* ================= 129 + 131: return policy on the receipt, no-receipt returns ================= */
+  function retCfg() {
+    var s = DB().settings;
+    if (s.retDays == null) s.retDays = 14;
+    if (s.retNote == null) s.retNote = '';
+    if (s.noRecBlock == null) s.noRecBlock = true;
+    return s;
+  }
+  function policyLine() {
+    var s = retCfg(), days = Math.max(0, Math.round(s.retDays || 0)), note = (s.retNote || '').trim();
+    if (!days && !note) return '';
+    var l1 = days ? A('الاسترجاع خلال ' + num(days) + ' يوم بالإيصال فقط والصنف بحالته.', 'Returns within ' + num(days) + ' days with this receipt only, item in its original condition.') : '';
+    return l1 + (note ? (l1 ? ' — ' : '') + note : '');
+  }
+  function policyCard() {
+    var s = retCfg();
+    return '<div class="card"><div class="cardhead"><h3>' + A('سياسة الاسترجاع', 'Return policy') + '</h3>' + badge(s.retDays ? num(s.retDays) + ' ' + A('يوم', 'days') : A('مقفول', 'off'), s.retDays ? 'ok' : 'warn') + '</div>' +
+      '<p class="hint">' + A('اللي تكتبه هنا بيتطبع تحت كل إيصال وفي معاينة طباعة الفاتورة.', 'What you write here prints under every receipt and on the invoice print preview.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('خلال كام يوم', 'Within days') + '</span><input id="rp_days" type="number" min="0" max="90" value="' + (s.retDays || 0) + '"></label>' +
+      '<label class="fld"><span>' + A('شروط إضافية', 'Extra conditions') + '</span><input id="rp_note" maxlength="120" value="' + esc(s.retNote || '') + '" placeholder="' + esc(A('مثال: المنتجات المبردة غير قابلة للاسترجاع', 'e.g. chilled goods excluded')) + '"></label>' +
+      '<button class="btn pri" data-x3="polsave">' + t('save') + '</button></div>' +
+      '<label class="chk"><input type="checkbox" id="rp_block" ' + (s.noRecBlock ? 'checked' : '') + '> ' + A('امنع الاسترجاع بدون إيصال إلا بموافقة المدير', 'Block no-receipt returns unless a manager approves') + '</label>' +
+      '<p class="hint">' + A('كل استرجاع بدون إيصال بيتسجل باسم الموظف والمدير اللي وافق.', 'Every no-receipt return is logged with the cashier and the manager who approved it.') + '</p></div>';
+  }
+  function policySave() {
+    var s = retCfg();
+    s.retDays = Math.max(0, Math.min(90, Math.round(X.readNum(document.getElementById('rp_days')))));
+    s.retNote = (document.getElementById('rp_note').value || '').trim().slice(0, 120);
+    var b = document.getElementById('rp_block');
+    s.noRecBlock = b ? !!b.checked : true;
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  /* the receipt itself is built inside app.js, so the policy line is appended to the
+     preview document after it renders (and re-added when the paper size or language changes) */
+  var polObs = new MutationObserver(function () {
+    try {
+      var st = window.SM_print && window.SM_print.state();
+      if (!st || !st.title) return;
+      var line = policyLine(); if (!line) return;
+      var isSale = (DB().sales || []).some(function (x) { return x.no === st.title; });
+      if (!isSale) return;
+      var doc = document.getElementById('pfDoc');
+      if (!doc || doc.querySelector('#x3_pol')) return;
+      var d = document.createElement('div');
+      d.id = 'x3_pol'; d.className = 'dfoot';
+      d.style.cssText = 'border-top:1px dashed #bbb;margin-top:6px;padding-top:4px;font-size:11px';
+      d.textContent = line;
+      doc.appendChild(d);
+    } catch (e) {}
+  });
+  polObs.observe(document.body, { childList: true, subtree: true });
+
+  /* ================= 130: swap one item for another ================= */
+  function prodOpts(sel) {
+    return (DB().products || []).filter(function (p) { return p.active !== false; }).map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(L(p.name)) + ' — ' + money(p.price) + '</option>';
+    }).join('');
+  }
+  function excCard() {
+    var rows = (DB().exchanges || []).slice().reverse().slice(0, 8);
+    return '<div class="card"><div class="cardhead"><h3>' + A('استبدال صنف بصنف', 'Swap one item for another') + '</h3>' + badge(A('يحسب الفرق', 'works out the difference'), 'ok') + '</div>' +
+      '<p class="hint">' + A('العميل رجّع صنف وواخد غيره. اكتب الاتنين والكميات، والنظام يحسب الفرق: العميل يدفع ولا يسترد.', 'The customer brings one item back and takes another. Enter both and the system works out the difference: the customer pays or gets a refund.') + '</p>' +
+      '<div class="inrow">' +
+      '<label class="fld"><span>' + A('الصنف الراجع', 'Item returned') + '</span><select id="ex_out">' + prodOpts() + '</select></label>' +
+      '<label class="fld"><span>' + A('كمية الراجع', 'Qty back') + '</span><input id="ex_oq" type="number" min="0" step="0.001" value="1"></label>' +
+      '<label class="fld"><span>' + A('الصنف الجديد', 'New item') + '</span><select id="ex_in">' + prodOpts() + '</select></label>' +
+      '<label class="fld"><span>' + A('كمية الجديد', 'Qty out') + '</span><input id="ex_iq" type="number" min="0" step="0.001" value="1"></label>' +
+      '<button class="btn pri" data-x3="excgo">' + A('نفّذ الاستبدال', 'Do the swap') + '</button></div>' +
+      '<div id="ex_res" class="hint"></div>' +
+      table([{ h: A('رقم', 'No') }, { h: A('التاريخ', 'Date') }, { h: A('رجع', 'Returned') }, { h: A('اتاخد', 'Taken') }, { h: A('الفرق', 'Diff'), c: 'n' }, { h: '', c: 'act' }],
+        rows.map(function (x) {
+          return ['<b class="ltr">' + esc(x.no) + '</b>', dts(x.ts), esc(x.outName) + ' × ' + qtyS(x.outQty), esc(x.inName) + ' × ' + qtyS(x.inQty),
+            '<b class="' + (x.diff >= 0 ? 'pos' : 'neg') + '">' + (x.diff >= 0 ? A('يدفع ', 'pays ') : A('استرداد ', 'refund ')) + money(Math.abs(x.diff)) + '</b>',
+            '<button class="btn ghost sm" data-x3="excprint" data-id="' + esc(x.id) + '">' + A('اطبع', 'Print') + '</button>'];
+        }), { empty: A('مفيش استبدالات', 'No swaps yet') }) + '</div>';
+  }
+  function excGo() {
+    var a = SM.prod(document.getElementById('ex_out').value), b = SM.prod(document.getElementById('ex_in').value);
+    var oq = X.readNum(document.getElementById('ex_oq')), iq = X.readNum(document.getElementById('ex_iq'));
+    if (!a || !b) return;
+    if (!(oq > 0) || !(iq > 0)) { toast(A('اكتب الكميات', 'Enter the quantities'), 'warn'); return; }
+    var oTot = SM.r2(a.price * oq), iTot = SM.r2(b.price * iq), diff = SM.r2(iTot - oTot);
+    DB().seq = DB().seq || {}; DB().seq.exc = (DB().seq.exc || 0) + 1;
+    var x = { id: SM.id('x', 'exc'), no: 'EXC-' + String(DB().seq.exc).padStart(3, '0'), ts: Date.now(),
+      outPid: a.id, outName: L(a.name), outQty: oq, outAmt: oTot, inPid: b.id, inName: L(b.name), inQty: iq, inAmt: iTot, diff: diff };
+    (DB().exchanges = DB().exchanges || []).push(x);
+    SM.move(a.id, 'floor', oq, 'return', x.no, '');
+    SM.move(b.id, 'floor', -iq, 'exchange', x.no, '');
+    SM.audit('exchange', x.no + ' · ' + L(a.name) + ' × ' + qtyS(oq) + ' → ' + L(b.name) + ' × ' + qtyS(iq) + ' · ' + SM.moneyTxt(Math.abs(diff)) + ' ' + (diff >= 0 ? 'pay' : 'refund'));
+    SM.save();
+    var box = document.getElementById('ex_res');
+    if (box) box.innerHTML = A('الفرق ', 'Difference ') + '<b>' + money(Math.abs(diff)) + '</b> — ' + (diff >= 0 ? A('العميل يدفع', 'customer pays') : A('استرداد للعميل', 'refund to the customer'));
+    toast(A('تم الاستبدال ', 'Swap done ') + x.no, 'ok');
+    rerender();
+  }
+  function excPrint(id) {
+    var x = (DB().exchanges || []).filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    X.pfOpen(A('إيصال استبدال ', 'Exchange slip ') + x.no, function () {
+      var rows = [[esc(x.outName), qtyS(x.outQty), money(x.outAmt)], [esc(x.inName), qtyS(x.inQty), money(x.inAmt)]];
+      return '<h2 style="margin:0 0 4px">' + esc(A('إيصال استبدال', 'Exchange slip')) + ' — ' + esc(x.no) + '</h2>' +
+        '<div style="color:#555;font-size:12px;margin-bottom:8px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(x.ts)) + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+        [A('الصنف', 'Item'), A('الكمية', 'Qty'), A('القيمة', 'Value')].map(function (h) { return '<th style="text-align:start;border-bottom:1px solid #ccc;padding:3px">' + esc(h) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="border-bottom:1px solid #eee;padding:3px">' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
+        '<div style="margin-top:10px;font-size:13px;font-weight:700">' + (x.diff >= 0 ? esc(A('العميل يدفع ', 'Customer pays ')) : esc(A('استرداد للعميل ', 'Refund to customer '))) + money(Math.abs(x.diff)) + '</div>' +
+        '<div style="margin-top:14px;font-size:12px">' + esc(A('توقيع الموظف', 'Staff')) + ': __________ &nbsp;&nbsp; ' + esc(A('توقيع العميل', 'Customer')) + ': __________</div>';
+    });
+  }
+
+  /* ================= 131: no-receipt return, with manager approval and a log ================= */
+  function mgrAsk(title, onOk) {
+    var mgrs = SM.managers();
+    if (!mgrs.length) { if (SM.isOwner()) { onOk(SM.staff()); return; } toast(A('مفيش مدير متسجل', 'No manager on the staff list'), 'warn'); return; }
+    X.modal({ title: title, body: '<p class="hint">' + A('كود المدير مطلوب للموافقة', 'A manager code is needed to approve') + '</p>' +
+        X.field(A('كود المدير', 'Manager code'), '<input id="x3mp" type="password" inputmode="numeric" maxlength="6" class="ltr" autocomplete="off">') +
+        '<div class="formerr" id="x3me" role="alert"></div>',
+      foot: [{ label: t('enter'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: closeModal }],
+      onOpen: function (el) { var i = document.getElementById('x3mp'); if (i) i.focus(); } });
+    function go() {
+      var s = SM.managerPin(document.getElementById('x3mp') ? document.getElementById('x3mp').value : '');
+      if (!s) { var e2 = document.getElementById('x3me'); if (e2) e2.textContent = A('الكود غلط', 'Wrong code'); var i2 = document.getElementById('x3mp'); if (i2) { i2.value = ''; i2.focus(); } return; }
+      closeModal(); onOk(s);
+    }
+  }
+  function nrCard() {
+    var s = retCfg(), rows = (DB().noRecExc || []).slice().reverse().slice(0, 8);
+    return '<div class="card"><div class="cardhead"><h3>' + A('استرجاع بدون إيصال', 'No-receipt return') + '</h3>' + (s.noRecBlock ? badge(A('موافقة المدير مطلوبة', 'manager approval required'), 'warn') : badge(A('مسموح', 'allowed'), 'ok')) + '</div>' +
+      '<p class="hint">' + A('لو العميل مش معاه إيصال. مع الإعداد المقفول لازم مدير يوافق، وكل حالة بتتسجل تحت.', 'For a customer without the receipt. With the setting locked a manager must approve, and every case is logged below.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="nr_p">' + prodOpts() + '</select></label>' +
+      '<label class="fld"><span>' + A('الكمية', 'Qty') + '</span><input id="nr_q" type="number" min="0" step="0.001" value="1"></label>' +
+      '<label class="fld"><span>' + A('السبب', 'Reason') + '</span><select id="nr_w">' + X.opts([['wrong', A('صنف غلط', 'wrong item')], ['damaged', A('تالف', 'damaged')], ['changed', A('غيّر رأيه', 'changed mind')], ['other', A('تاني', 'other')]]) + '</select></label>' +
+      '<button class="btn ghost" data-x3="nrgo">' + A('سجّل الاسترجاع', 'Record the return') + '</button></div>' +
+      table([{ h: A('التاريخ', 'Date') }, { h: A('الصنف', 'Item') }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('القيمة', 'Value'), c: 'n' }, { h: A('الموظف', 'Cashier') }, { h: A('وافق', 'Approved by') }],
+        rows.map(function (r) { return [dts(r.ts), esc(r.name), qtyS(r.qty), money(r.amt), esc(r.cashier), esc(r.mgr)]; }),
+        { empty: A('مفيش استرجاع بدون إيصال', 'No no-receipt returns') }) + '</div>';
+  }
+  function nrGo() {
+    var p = SM.prod(document.getElementById('nr_p').value), q = X.readNum(document.getElementById('nr_q'));
+    var why = document.getElementById('nr_w').value;
+    if (!p || !(q > 0)) { toast(A('اختار صنف وكمية', 'Pick an item and a quantity'), 'warn'); return; }
+    var amt = SM.r2(p.price * q);
+    var run = function (mgr) {
+      var rec = { id: SM.id('nr', 'nret'), ts: Date.now(), pid: p.id, name: L(p.name), qty: q, amt: amt, why: why, cashier: L(SM.staff().name), mgr: mgr ? L(mgr.name) : '-' };
+      (DB().noRecExc = DB().noRecExc || []).push(rec);
+      SM.move(p.id, 'floor', q, 'return', 'NORET', '');
+      SM.audit('return_no_receipt', L(p.name) + ' × ' + qtyS(q) + ' · ' + SM.moneyTxt(amt) + ' · ' + why + ' · ' + (mgr ? L(mgr.name) : '-'));
+      SM.save(); toast(A('اتسجل ', 'Logged ') + money(amt), 'ok'); rerender();
+    };
+    if (retCfg().noRecBlock) mgrAsk(A('استرجاع بدون إيصال', 'No-receipt return'), run); else run(null);
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
   var oldSales2 = V.sales.render;
-  V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard(); };
+  V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard() + excCard() + nrCard(); };
+  var oldSet3 = V.settings.render;
+  V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard(); };
   var oldInv3 = V.inventory.render;
   V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard(); };
   var oldOffers = V.offers.render;
@@ -1334,6 +1487,10 @@
     if (act === 'podraft') { printDraft(); e.preventDefault(); return; }
     if (act === 'pomatch') { poMatch(); e.preventDefault(); return; }
     if (act === 'podue') { poDue(id); e.preventDefault(); return; }
+    if (act === 'polsave') { policySave(); e.preventDefault(); return; }
+    if (act === 'excgo') { excGo(); e.preventDefault(); return; }
+    if (act === 'excprint') { excPrint(id); e.preventDefault(); return; }
+    if (act === 'nrgo') { nrGo(); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1370,7 +1527,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 18, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 19, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

@@ -412,6 +412,47 @@
       '<button class="btn pri" data-x3="dgsave">' + t('save') + '</button></div></div>';
   }
 
+  /* ================= 63: per-customer credit limit ================= */
+  function creditCard() {
+    var cs = (DB().customers || []), over = 0, exposure = 0;
+    cs.forEach(function (c) { var b = c.bal || 0; exposure += Math.max(0, b); if (c.limit > 0 && b > c.limit) over++; });
+    return '<div class="card"><div class="cardhead"><h3>' + A('حد الآجل لكل عميل', 'Credit limit per customer') + '</h3>' + (over ? badge(num(over) + ' ' + A('تعدوا الحد', 'over limit'), 'bad') : '') + '</div>' +
+      '<p class="hint">' + A('حدد أقصى مبلغ آجل لكل عميل. اللي يتعدى حده يظهر بالأحمر عشان تتابعه قبل ما يكبر.', 'Set the maximum credit per customer. Anyone over the limit shows in red.') + '</p>' +
+      '<div class="kpis">' + kpi(A('إجمالي الآجل', 'Total credit out'), money(SM.r2(exposure)), num(cs.length) + ' ' + A('عميل', 'customers')) + kpi(A('تعدوا الحد', 'Over limit'), num(over), '', over ? 'bad' : 'ok') + '</div>' +
+      table([{ h: t('customer') }, { h: A('الآجل', 'Credit'), c: 'n' }, { h: A('الحد', 'Limit'), c: 'n' }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
+        cs.slice(0, 40).map(function (c) {
+          var lim = c.limit || 0, bal = c.bal || 0;
+          return ['<b>' + esc(L(c.name)) + '</b>', money(bal),
+            '<input class="qty" type="number" min="0" step="50" value="' + (lim || '') + '" data-x3l="' + esc(c.id) + '">',
+            lim > 0 ? (bal > lim ? badge(A('تعدى الحد', 'over'), 'bad') : badge(pct(bal / lim * 100), 'ok')) : A('من غير حد', 'no limit'),
+            '<button class="btn ghost sm" data-x3="climsave" data-id="' + esc(c.id) + '">' + t('save') + '</button>'];
+        }), { empty: t('no_data') }) + '</div>';
+  }
+
+  /* ================= 82: shelf poster ================= */
+  function posterCard() {
+    var ps = DB().products.filter(function (p) { return p.active !== false; }).slice(0, 200);
+    return '<div class="card"><div class="cardhead"><h3>' + A('لافتة عرض للرف', 'Shelf poster') + '</h3></div>' +
+      '<p class="hint">' + A('اختار صنف واطبع لافتة كبيرة للرف فيها الاسم والسعر — تنفع للعروض والأصناف الجديدة.', 'Pick an item and print a big shelf poster with its name and price.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + t('product') + '</span><select id="ps_v">' + X.opts(ps.map(function (p) { return [p.id, L(p.name) + ' — ' + SM.moneyTxt(p.price)]; }), '') + '</select></label>' +
+      '<button class="btn pri" data-x3="psprint">' + ic('print') + A('طباعة لافتة', 'Print poster') + '</button></div></div>';
+  }
+  function printPoster(p) {
+    var off = SM.itemOffer ? SM.itemOffer(p, p.price, DB()) : null;
+    var price = off ? off.price : p.price;
+    X.pfOpen(A('لافتة', 'Poster'), function () {
+      return '<div style="text-align:center;padding:14px 8px">' +
+        '<div style="font-size:13px;font-weight:800;color:#555">' + esc(L(DB().settings.name)) + '</div>' +
+        '<div style="font-size:34px;font-weight:900;line-height:1.25;margin:10px 0 4px">' + esc(L(p.name)) + '</div>' +
+        (off ? '<div style="display:inline-block;background:#0D3B66;color:#fff;font-weight:900;font-size:18px;padding:4px 14px;border-radius:20px;margin-bottom:6px">' + A('عرض', 'OFFER') + '</div>' : '') +
+        '<div style="font-size:52px;font-weight:900;color:#0D3B66;margin:8px 0">' + money(price) + '</div>' +
+        (off && off.price < p.price ? '<div style="font-size:18px;color:#888;text-decoration:line-through">' + money(p.price) + '</div>' : '') +
+        '<div style="font-size:14px;color:#555;margin-top:6px">' + A('السعر للوحدة', 'Price per unit') + ': ' + esc(unitNameOf(p.unit)) + '</div>' +
+        (p.code ? '<div style="margin-top:10px">' + SM.bcBlock(p.code, 10) + '</div>' : '') + '</div>';
+    }, { start: 'label' });
+  }
+  function unitNameOf(u) { return t('unit_' + (u || 'pc')); }
+
   /* tabs row: 10 tabs in one row overflowed and clipped the last one */
   (function () {
     var st = document.createElement('style'); st.id = 'x3css';
@@ -421,11 +462,13 @@
 
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
-  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard(); };
+  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
   var oldSales2 = V.sales.render;
   V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard(); };
   var oldInv3 = V.inventory.render;
   V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard(); };
+  var oldOffers = V.offers.render;
+  V.offers.render = function () { return oldOffers.apply(this, arguments) + posterCard(); };
   var oldDash2 = V.dash.render;
   V.dash.render = function () { return oldDash2.apply(this, arguments) + digitsCard(); };
 
@@ -436,6 +479,15 @@
     if (act === 'rpt') { var s = SM.find('sales', id); if (s) reprintSale(s); e.preventDefault(); return; }
     if (act === 'ccard') { var c = SM.find('customers', id); if (c) printCustCard(c); e.preventDefault(); return; }
     if (act === 'cinv') { var c2 = SM.find('customers', id); if (c2) custInvoices(c2); e.preventDefault(); return; }
+    if (act === 'climsave') {
+      var inp = document.querySelector('[data-x3l="' + id + '"]'), c3 = SM.find('customers', id);
+      if (!inp || !c3) return;
+      c3.limit = Math.max(0, SM.r2(X.readNum(inp))); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
+    if (act === 'psprint') {
+      var sel = document.getElementById('ps_v'); if (!sel) return;
+      var pr = SM.prod(sel.value); if (pr) printPoster(pr); e.preventDefault(); return;
+    }
     if (act === 'dgsave') {
       var el = document.getElementById('dg_v'); if (!el) return;
       DB().settings.digits = el.value === 'en' ? 'en' : 'ar'; SM.save(); toast(t('saved'), 'ok'); rerender();
@@ -445,7 +497,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 6, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 7, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

@@ -3308,5 +3308,141 @@ SM.D = {
 "au_expense_del": [
 "حذف مصروف",
 "Expense deleted"
+],
+"nav_devices": [
+"تجهيز الأجهزة",
+"Device setup"
+],
+"devices_sub": [
+"اختبر الباركود والطابعة والدرج قبل ما تبدأ تبيع، وشوف نتيجة كل جهاز.",
+"Test the scanner, printer and drawer before you start selling, and see each device's result."
+],
+"dev_scanner": [
+"قارئ الباركود",
+"Barcode scanner"
+],
+"dev_scanner_hint": [
+"امسح أي باركود بقارئ الباركود. النظام بيقيس سرعة الإدخال ويقولك ده قارئ ولا كتابة بالإيد.",
+"Swipe any barcode with the scanner. The system measures the input speed and tells you whether it was a scanner or typing."
+],
+"dev_scanner_ph": [
+"امسح باركود هنا",
+"Scan a barcode here"
+],
+"dev_scan_fast": [
+"قراءة قارئ باركود",
+"Read by a barcode scanner"
+],
+"dev_scan_manual": [
+"إدخال يدوي (بطيء)",
+"Manual typing (slow)"
+],
+"dev_scan_noprod": [
+"الباركود مش مسجل في الأصناف",
+"this barcode is not in the products"
+],
+"dev_printer": [
+"طابعة الإيصالات",
+"Receipt printer"
+],
+"dev_printer_hint": [
+"اطبع إيصال تجريبي بالمقاس اللي مختاره في الإعدادات، وبعدين قولنا طبع ولا لأ.",
+"Print a test receipt in the format set in settings, then tell us if it printed."
+],
+"dev_print_test": [
+"طباعة إيصال تجريبي",
+"Print a test receipt"
+],
+"dev_print_body": [
+"لو الإيصال ده طلع من الطابعة سليم، يبقى الطابعة متظبطة. لو مطلعش، راجع كابل الطابعة أو البلوتوث واختار المقاس الصح في الإعدادات.",
+"If this receipt came out of the printer correctly, the printer is set up. If it did not, check the cable or Bluetooth and pick the right format in settings."
+],
+"dev_drawer": [
+"درج الكاش",
+"Cash drawer"
+],
+"dev_drawer_hint": [
+"زرار الدرج بيبعت أمر فتح للطابعة. الدرج لازم يكون موصول بالطابعة عشان يفتح.",
+"The drawer button sends an open command through the printer. The drawer must be connected to the printer to open."
+],
+"dev_drawer_open": [
+"افتح الدرج",
+"Open the drawer"
+],
+"dev_screen": [
+"الشاشة",
+"Screen"
+],
+"dev_size": [
+"مقاس الشاشة",
+"Screen size"
+],
+"dev_touch": [
+"شاشة لمس",
+"Touch screen"
+],
+"dev_pixel": [
+"كثافة البكسل",
+"Pixel ratio"
+],
+"dev_browser": [
+"المتصفح",
+"Browser"
+],
+"dev_install": [
+"تطبيق على الشاشة الرئيسية",
+"App on the home screen"
+],
+"dev_install_hint": [
+"تقدر تثبت النظام كتطبيق بأيقونة على شاشة التابلت أو الموبايل، ويفتح من غير شريط المتصفح.",
+"You can install the system as an app with an icon on the tablet or phone home screen, and it opens without the browser bar."
+],
+"dev_install_btn": [
+"ثبت التطبيق",
+"Install the app"
+],
+"dev_install_manual": [
+"المتصفح ده مش بيعرض زرار التثبيت. على أندرويد: قائمة المتصفح (ثلاث نقط) ثم تثبيت التطبيق. على آيفون سفاري: زرار المشاركة ثم إضافة إلى الشاشة الرئيسية.",
+"This browser does not show an install button. On Android: the browser menu (three dots) then Install app. On iPhone Safari: Share then Add to Home Screen."
+],
+"dev_summary": [
+"نتيجة الاختبارات",
+"Test results"
+],
+"dev_device": [
+"الجهاز",
+"Device"
+],
+"dev_ok": [
+"شغال",
+"Working"
+],
+"dev_bad": [
+"مش شغال",
+"Not working"
+],
+"dev_todo": [
+"لسه ما اتجربش",
+"Not tested yet"
+],
+"dev_yes": [
+"شغال تمام",
+"It works"
+],
+"dev_no_btn": [
+"لأ",
+"No"
+],
+"dev_clear": [
+"امسح نتائج الاختبار",
+"Clear test results"
+],
+"dev_saved": [
+"النتيجة اتسجلت",
+"Result saved"
+],
+"au_dev_test": [
+"اختبار جهاز",
+"Device test"
 ]
 };

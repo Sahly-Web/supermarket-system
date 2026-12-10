@@ -479,10 +479,28 @@
     }
   };
   SM.ensureTiers = function (d) {
-    SM.ensureOffers(d);
+    SM.ensureOffers(d); if (!d.priceLog) d.priceLog = []; if (!d.seq.pb) d.seq.pb = 0;
     if (!d.settings.tiers) d.settings.tiers = [{ id: 'w', name: ['جملة', 'Wholesale'], pct: 10 }, { id: 'hw', name: ['نص جملة', 'Semi-wholesale'], pct: 5 }];
     if (!d.tierSeeded) { d.tierSeeded = true; if (d.customers[2] && d.customers[2].tier == null) d.customers[2].tier = 'w'; if (d.customers[4] && d.customers[4].tier == null) d.customers[4].tier = 'hw'; }
     d.customers.forEach(function (x) { if (x.tier == null) x.tier = ''; });
+  };
+  SM.actor = function () { var sh = SM.openShift(); return sh ? SM.L(sh.cashier) : (SM.isAr() ? 'صاحب المحل' : 'Owner'); };
+  SM.logPrice = function (p, oldP, newP, via, batch) { if (!db.priceLog) db.priceLog = []; db.priceLog.unshift({ ts: Date.now(), who: SM.actor(), pid: p.id, name: p.name, old: oldP, nw: newP, via: via, batch: batch || '' }); if (db.priceLog.length > 2000) db.priceLog.length = 2000; };
+  SM.bulkPlan = function (cat, dir, pct, step) {
+    var f = 1 + (dir === 'down' ? -1 : 1) * pct / 100, out = [];
+    db.products.forEach(function (p) { if (!p.active || (cat && p.cat !== cat)) return; var raw = p.price * f, n = step > 0 ? Math.round(raw / step) * step : raw; n = SM.r2(Math.max(0.01, n)); if (Math.abs(n - p.price) > 0.0049) out.push({ p: p, old: p.price, nw: n }); });
+    return out;
+  };
+  SM.bulkApply = function (plan, label) {
+    var batch = 'pb' + (++db.seq.pb); plan.forEach(function (x) {
+      var ratio = x.nw / x.old; if (x.p.tp) Object.keys(x.p.tp).forEach(function (k) { x.p.tp[k] = SM.r2(x.p.tp[k] * ratio); });
+      SM.logPrice(x.p, x.old, x.nw, label || 'bulk', batch); x.p.price = x.nw;
+    }); SM.save(); return batch;
+  };
+  SM.bulkUndo = function (batch) {
+    var rows = db.priceLog.filter(function (r) { return r.batch === batch && r.via !== 'undo'; }), nb = 'pb' + (++db.seq.pb), n = 0;
+    rows.forEach(function (r) { var p = SM.prod(r.pid); if (!p || p.price !== r.nw) return; var ratio = r.old / p.price; if (p.tp) Object.keys(p.tp).forEach(function (k) { p.tp[k] = SM.r2(p.tp[k] * ratio); }); SM.logPrice(p, p.price, r.old, 'undo', nb); p.price = r.old; n++; });
+    SM.save(); return n;
   };
   SM.todayStr = function (ts) { var x = ts ? new Date(ts) : new Date(); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
   SM.offerActive = function (o, day) { day = day || SM.todayStr(); return o.active !== false && (!o.from || o.from <= day) && (!o.to || day <= o.to); };

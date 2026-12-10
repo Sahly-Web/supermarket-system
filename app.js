@@ -33,7 +33,7 @@
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>', pause: '<path d="M8 5v14M16 5v14"/>', check: '<path d="M5 12l4 4 10-10"/>',
     alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', download: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-    cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', instapay: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>', credit: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', offers: '<path d="M20 12l-8 8-9-9V4h7l10 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>', instapay: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>', credit: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     chev: '<path d="M9 6l6 6-6 6"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'
   };
   function ic(n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; }
@@ -173,7 +173,7 @@
   function readNum(el, dflt) { var v = parseFloat(digitsToLatin(el && el.value).replace(',', '.')); return isFinite(v) ? v : (dflt == null ? 0 : dflt); }
 
   /* ---------- shell ---------- */
-  var NAV = [['pos', 'nav_pos'], ['dash', 'nav_dash'], ['products', 'nav_products'], ['inventory', 'nav_inventory'], ['expiry', 'nav_expiry'], ['waste', 'nav_waste'], ['stocktake', 'nav_stocktake'], ['purchases', 'nav_purchases'], ['suppliers', 'nav_suppliers'], ['customers', 'nav_customers'], ['sales', 'nav_sales'], ['shifts', 'nav_shifts'], ['reports', 'nav_reports'], ['labels', 'nav_labels'], ['settings', 'nav_settings']];
+  var NAV = [['pos', 'nav_pos'], ['dash', 'nav_dash'], ['products', 'nav_products'], ['inventory', 'nav_inventory'], ['expiry', 'nav_expiry'], ['waste', 'nav_waste'], ['stocktake', 'nav_stocktake'], ['purchases', 'nav_purchases'], ['suppliers', 'nav_suppliers'], ['customers', 'nav_customers'], ['offers', 'nav_offers'], ['sales', 'nav_sales'], ['shifts', 'nav_shifts'], ['reports', 'nav_reports'], ['labels', 'nav_labels'], ['settings', 'nav_settings']];
   function renderShell() {
     var ar = SM.isAr();
     document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
@@ -1140,6 +1140,46 @@
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }
 
+  /* ================= OFFERS (عروض مؤقتة) ================= */
+  function offerStateBadge(o) { var st = SM.offerState(o); return badge(t('of_st_' + st), st === 'live' ? 'ok' : (st === 'soon' ? 'war' : '')); }
+  function offerTarget(o) { if (o.scope === 'invoice') return t('of_on_invoice') + (o.min > 0 ? ' · ' + t('of_min') + ' ' + money(o.min) : ''); var p = SM.prod(o.pid); return p ? pname(p) : '-'; }
+  function dayF(ds) { return ds ? dtsD(Date.parse(ds + 'T12:00:00')) : '-'; }
+  V.offers = {
+    render: function () {
+      var rows = (db.offers || []).slice().sort(function (x, y) { return (SM.offerState(x) === 'live' ? 0 : 1) - (SM.offerState(y) === 'live' ? 0 : 1) || String(x.from).localeCompare(y.from); });
+      var live = rows.filter(function (o) { return SM.offerState(o) === 'live'; }).length;
+      return head('nav_offers', 'offers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('of_new') + '</button>') +
+        '<div class="kpis">' + kpi(t('of_live'), num(live), t('of_total', num(rows.length)), live ? 'ok' : '') + '</div><div class="card">' +
+        table([{ h: t('of_name') }, { h: t('of_target') }, { h: t('of_value'), c: 'n' }, { h: t('from') }, { h: t('to') }, { h: t('status') }, { h: '', c: 'act' }], rows.map(function (o) {
+          return ['<b>' + esc(L(o.name)) + '</b>', offerTarget(o), o.type === 'pct' ? num(o.v) + '%' : money(o.v), dayF(o.from), dayF(o.to), offerStateBadge(o), '<button class="btn ghost sm" data-act="edit" data-id="' + o.id + '">' + ic('edit') + t('edit') + '</button> <button class="btn ghost sm" data-act="stop" data-id="' + o.id + '">' + (o.active === false ? t('of_resume') : t('of_pause')) + '</button> <button class="iconbtn" data-act="del" data-id="' + o.id + '" aria-label="' + esc(t('delete')) + '">' + ic('trash') + '</button>'];
+        }), { empty: t('no_data') }) + '</div><p class="hint">' + t('of_hint') + '</p>';
+    },
+    bind: function (m) {
+      m.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act, o = b.dataset.id && (db.offers || []).filter(function (x) { return x.id === b.dataset.id; })[0];
+        if (a === 'new') offerForm(); else if (a === 'edit' && o) offerForm(o);
+        else if (a === 'stop' && o) { o.active = o.active === false; SM.save(); toast(t('saved'), 'ok'); rerender(); }
+        else if (a === 'del' && o) confirmBox(t('of_del_confirm'), function () { db.offers = db.offers.filter(function (x) { return x !== o; }); SM.save(); toast(t('deleted'), 'ok'); rerender(); }, { danger: true });
+      });
+    }
+  };
+  function offerForm(o) {
+    var isNew = !o, today = SM.todayStr(); o = o || { name: ['', ''], scope: 'item', pid: (db.products[0] || {}).id, type: 'pct', v: 10, min: 0, from: today, to: SM.todayStr(Date.now() + 7 * 86400000), active: true };
+    modal({ title: isNew ? t('of_new') : t('edit'), body: '<div class="grid2">' + field(t('of_name'), '<input id="o_n" lang="ar" value="' + esc(L(o.name)) + '">', 'full') +
+      field(t('of_scope'), '<select id="o_sc">' + opts([['item', t('of_on_item')], ['invoice', t('of_on_invoice')]], o.scope) + '</select>') +
+      field(t('product'), '<select id="o_p">' + opts(db.products.filter(function (p) { return p.active; }).map(function (p) { return [p.id, L(p.name)]; }), o.pid) + '</select>') +
+      field(t('of_type'), '<select id="o_t">' + opts([['pct', t('of_pct')], ['amt', t('of_amt')]], o.type) + '</select>') + field(t('of_value'), '<input id="o_v" type="number" min="0" step="0.01" value="' + o.v + '">') +
+      field(t('of_min'), '<input id="o_m" type="number" min="0" step="1" value="' + (o.min || 0) + '">', 'full', t('of_min_hint')) +
+      field(t('from'), '<input id="o_f" type="date" value="' + (o.from || '') + '">') + field(t('to'), '<input id="o_to" type="date" value="' + (o.to || '') + '">') + '</div><div class="formerr" id="ferr" role="alert"></div>',
+      foot: [{ label: t('save'), cls: 'pri', fn: function () {
+        var n = $('#o_n').value.trim(), v = readNum($('#o_v')), f = $('#o_f').value, to = $('#o_to').value, sc = $('#o_sc').value, ty = $('#o_t').value;
+        if (!n) { $('#ferr').textContent = t('err_name'); return; } if (!(v > 0) || (ty === 'pct' && v > 100)) { $('#ferr').textContent = t('of_err_value'); return; } if (f && to && to < f) { $('#ferr').textContent = t('of_err_dates'); return; }
+        if (isNew) { o = { id: SM.id('of', 'of'), active: true }; db.offers.push(o); }
+        o.name = [n, n]; o.scope = sc; o.pid = sc === 'item' ? $('#o_p').value : ''; o.type = ty; o.v = v; o.min = sc === 'invoice' ? Math.max(0, readNum($('#o_m'))) : 0; o.from = f; o.to = to;
+        SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
+      } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+  }
+
   V.suppliers = {
     render: function () {
       return head('nav_suppliers', 'suppliers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_supplier') + '</button>') + '<div class="card">' +
@@ -1290,7 +1330,7 @@
   function invoiceView(s) {
     if (!s) return;
     var ret = SM.saleReturned(s);
-    var body = '<div class="kvs"><div><span>' + t('date') + '</span><b>' + dts(s.ts) + '</b></div><div><span>' + t('cashier') + '</span><b>' + esc(L(s.cashier)) + '</b></div><div><span>' + t('customer') + '</span><b>' + custName(s.cust) + '</b></div>' + (s.tier ? '<div><span>' + t('tier_label') + '</span><b>' + esc(SM.tierName(s.tier)) + '</b></div>' : '') + '<div><span>' + t('status') + '</span><b>' + saleStatus(s) + '</b></div><div><span>' + t('inv_paystate') + '</span><b>' + payStateBadge(s) + '</b></div><div><span>' + t('pay_methods') + '</span><b>' + (Object.keys(s.pay || {}).filter(function (k) { return s.pay[k]; }).map(function (k) { return payLabel(k) + ' ' + money(s.pay[k]) + (k === 'wallet' && s.walletTo ? ' ← ' + s.walletTo : ''); }).join(' · ') || '-') + '</b></div></div>' +
+    var body = '<div class="kvs"><div><span>' + t('date') + '</span><b>' + dts(s.ts) + '</b></div><div><span>' + t('cashier') + '</span><b>' + esc(L(s.cashier)) + '</b></div><div><span>' + t('customer') + '</span><b>' + custName(s.cust) + '</b></div>' + (s.offer ? '<div><span>' + t('offer_word') + '</span><b>' + esc(L(s.offerName)) + '</b></div>' : '') + (s.tier ? '<div><span>' + t('tier_label') + '</span><b>' + esc(SM.tierName(s.tier)) + '</b></div>' : '') + '<div><span>' + t('status') + '</span><b>' + saleStatus(s) + '</b></div><div><span>' + t('inv_paystate') + '</span><b>' + payStateBadge(s) + '</b></div><div><span>' + t('pay_methods') + '</span><b>' + (Object.keys(s.pay || {}).filter(function (k) { return s.pay[k]; }).map(function (k) { return payLabel(k) + ' ' + money(s.pay[k]) + (k === 'wallet' && s.walletTo ? ' ← ' + s.walletTo : ''); }).join(' · ') || '-') + '</b></div></div>' +
       table([{ h: t('item') }, { h: t('qty'), c: 'n' }, { h: t('price'), c: 'n' }, { h: t('disc'), c: 'n' }, { h: t('amount'), c: 'n' }, { h: t('returned'), c: 'n' }], s.lines.map(function (l) { return [saleLineName(l) + '<div class="sub cd">' + esc(l.code) + '</div>', qtyF(l.qty, l.unit), money(l.price), l.disc ? num(l.disc) + '%' : '-', money(l.net), qtyS(soldReturnedQty(s, l.pid))]; })) +
       '<div class="invtot"><div><span>' + t('subtotal') + '</span><b>' + money(s.sub) + '</b></div>' + (s.cd ? '<div><span>' + t('discount') + '</span><b>-' + money(s.cd) + '</b></div>' : '') + '<div><span>' + t('vat_incl', num(db.settings.vat) + '%') + '</span><b>' + money(s.tax) + '</b></div><div class="big"><span>' + t('total') + '</span><b>' + money(s.total) + '</b></div>' +
       Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(function (k) { return '<div><span>' + payLabel(k) + '</span><b>' + money(s.pay[k]) + '</b></div>'; }).join('') + (s.change ? '<div><span>' + t('change') + '</span><b>' + money(s.change) + '</b></div>' : '') + (ret ? '<div class="neg"><span>' + t('returned') + '</span><b>' + money(ret) + '</b></div>' : '') + '</div>' + printButtons(s.id);
@@ -1631,18 +1671,18 @@
   function showResults(q) {
     var r = $('#sres'); if (!r) return; var hits = q.trim() && !/^\d{6,}$/.test(digitsToLatin(q).trim()) ? searchProducts(q, function (x) { return x.active; }).slice(0, 7) : [];
     S.hits = hits; S.hi = 0; if (!hits.length) { r.hidden = true; r.innerHTML = ''; return; }
-    r.hidden = false; r.innerHTML = hits.map(function (p, i) { return '<button type="button" class="pickrow' + (i === 0 ? ' on' : '') + '" data-pid="' + p.id + '"><span><b>' + pname(p) + '</b><i class="cd">' + esc(p.code) + '</i></span><span>' + money(SM.tierPrice(p, cart.tier)) + ' <small>(' + qtyS(availAt(p)) + ')</small></span></button>'; }).join('');
+    r.hidden = false; r.innerHTML = hits.map(function (p, i) { return '<button type="button" class="pickrow' + (i === 0 ? ' on' : '') + '" data-pid="' + p.id + '"><span><b>' + pname(p) + '</b><i class="cd">' + esc(p.code) + '</i></span><span>' + money(SM.unitPrice(p, cart.tier)) + ' <small>(' + qtyS(availAt(p)) + ')</small></span></button>'; }).join('');
   }
   function lineHTML(l, i) {
     var p = SM.prod(l.pid), c = cartCalc().lines[i];
-    return '<div class="cl' + (i === cart.sel ? ' sel' : '') + (l.ack ? ' ack' : '') + '" data-line="' + l.pid + '" data-i="' + i + '"><div class="cl-main"><b>' + pname(p) + '</b><span class="sub">' + money(SM.tierPrice(p, cart.tier)) + ' / ' + unitName(p.unit) + (l.disc ? ' · -' + num(l.disc) + '%' : '') + (l.ack ? ' · <em class="neg">' + t('oversold') + '</em>' : '') + '</span>' + ((p.pack || 1) > 1 ? '<button type="button" class="btn ghost sm mini" data-carton="' + p.id + '">+ ' + num(p.pack) + ' ' + t('carton_word') + '</button>' : '') + '</div>' +
+    return '<div class="cl' + (i === cart.sel ? ' sel' : '') + (l.ack ? ' ack' : '') + '" data-line="' + l.pid + '" data-i="' + i + '"><div class="cl-main"><b>' + pname(p) + '</b><span class="sub">' + money(SM.unitPrice(p, cart.tier)) + ' / ' + unitName(p.unit) + (SM.itemOffer(p.id, SM.tierPrice(p, cart.tier)) ? ' · <em class="ofr">' + t('offer_word') + '</em>' : '') + (l.disc ? ' · -' + num(l.disc) + '%' : '') + (l.ack ? ' · <em class="neg">' + t('oversold') + '</em>' : '') + '</span>' + ((p.pack || 1) > 1 ? '<button type="button" class="btn ghost sm mini" data-carton="' + p.id + '">+ ' + num(p.pack) + ' ' + t('carton_word') + '</button>' : '') + '</div>' +
       '<div class="stepper"><button type="button" data-q="-1" aria-label="' + esc(t('decrease')) + '">' + ic('minus') + '</button><input class="qin" data-qi value="' + qtyF(l.qty, p.unit) + '" inputmode="decimal" aria-label="' + esc(t('qty')) + '"><button type="button" data-q="1" aria-label="' + esc(t('increase')) + '">' + ic('plus') + '</button></div>' +
       '<div class="cl-t">' + money(c ? c.net : 0) + '</div><button type="button" class="iconbtn" data-edit aria-label="' + esc(t('edit')) + '">' + ic('edit') + '</button><button type="button" class="iconbtn" data-del aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button></div>';
   }
   function drawCart() {
     var box = $('#cartlines'); if (!box) return; var c = cartCalc();
     box.innerHTML = cart.lines.length ? cart.lines.map(lineHTML).join('') : '<div class="cartempty">' + ic('pos', 'big') + '<p>' + t('cart_empty') + '</p><small>' + t('cart_empty_hint') + '</small></div>';
-    $('#ctot').innerHTML = '<div><span>' + t('subtotal') + '</span><b>' + money(c.sub) + '</b></div>' + (c.cd ? '<div><span>' + t('discount') + '</span><b>-' + money(c.cd) + '</b></div>' : '') + (c.tax ? '<div class="muted"><span>' + t('vat_incl', num(db.settings.vat) + '%') + '</span><b>' + money(c.tax) + '</b></div>' : '') + '<div class="grand"><span>' + t('total') + '</span><b>' + money(c.total) + '</b></div>';
+    $('#ctot').innerHTML = '<div><span>' + t('subtotal') + '</span><b>' + money(c.sub) + '</b></div>' + (c.cd ? '<div><span>' + t('discount') + (c.offer ? ' (' + t('offer_word') + ')' : '') + '</span><b>-' + money(c.cd) + '</b></div>' : '') + (c.tax ? '<div class="muted"><span>' + t('vat_incl', num(db.settings.vat) + '%') + '</span><b>' + money(c.tax) + '</b></div>' : '') + '<div class="grand"><span>' + t('total') + '</span><b>' + money(c.total) + '</b></div>';
     var n = cart.lines.length; $('#paybtn').disabled = !n; $('#paytot').innerHTML = n ? money(c.total) : ''; var cc = $('#cartcount'); if (cc) cc.textContent = num(n); var mt = $('#mobtotal'); if (mt) mt.innerHTML = money(c.total);
     var ts = $('#tiersel'); if (ts) { ts.value = cart.tier || ''; ts.classList.toggle('on', !!cart.tier); } var cu = $('#custbtn'); if (cu) cu.innerHTML = ic('user') + '<span>' + (cart.cust ? custName(cart.cust) : t('walkin')) + '</span>';
     var pk = $('#parkbtn'); if (pk) pk.querySelector('.pn').textContent = db.parked.length ? ' (' + num(db.parked.length) + ')' : '';
@@ -1651,7 +1691,7 @@
     render: function () {
       S.cat = S.cat || ''; var sh = SM.openShift();
       var tiles = db.products.filter(function (p) { return p.active && (!S.cat || p.cat === S.cat); }).map(function (p) {
-        var av = availAt(p); return '<button type="button" class="tile' + (av <= 0 ? ' out' : '') + '" data-pid="' + p.id + '" style="--c:' + SM.catColor(p.cat) + '"><span class="tn">' + pname(p) + '</span><span class="tp">' + money(p.price) + (p.unit === 'kg' ? '/' + unitName('kg') : '') + '</span><span class="ts">' + (av <= 0 ? t('st_out') : qtyS(av)) + '</span></button>';
+        var av = availAt(p); return '<button type="button" class="tile' + (av <= 0 ? ' out' : '') + '" data-pid="' + p.id + '" style="--c:' + SM.catColor(p.cat) + '"><span class="tn">' + pname(p) + '</span><span class="tp">' + (SM.itemOffer(p.id, p.price) ? '<s class="was">' + money(p.price) + '</s> ' + money(SM.unitPrice(p, '')) : money(p.price)) + (p.unit === 'kg' ? '/' + unitName('kg') : '') + '</span><span class="ts">' + (av <= 0 ? t('st_out') : qtyS(av)) + '</span></button>';
       }).join('');
       return '<div class="pos' + (S.showCart ? ' show-cart' : '') + '" id="posroot">' +
         (sh ? '' : '<div class="alertbar warn">' + ic('alert') + '<span>' + t('need_shift') + '</span><button class="btn sm pri" data-act="openshift">' + t('open_shift') + '</button></div>') +
@@ -1778,7 +1818,7 @@
       /* stock check at completion: anything still short and not acknowledged stops here */
       var short = cart.lines.filter(function (l) { return !l.ack && l.qty > availAt(SM.prod(l.pid)); });
       if (short.length) { closeModal(); modal({ title: t('stock_warn_title'), cls: 'warnmodal', body: '<p class="msg">' + t('short_lines') + '</p><ul>' + short.map(function (l) { var p = SM.prod(l.pid); return '<li>' + pname(p) + ': ' + qtyS(l.qty) + ' / ' + qtyS(availAt(p)) + '</li>'; }).join('') + '</ul>', foot: [{ label: t('cancel'), cls: 'ghost pri', id: 'swCancel', fn: closeModal }, { label: t('sell_anyway'), cls: 'danger-o', fn: function () { short.forEach(function (l) { l.ack = true; }); closeModal(); payForm(); } }] }); var cb = $('#swCancel'); if (cb) { cb.setAttribute('data-primary', ''); cb.focus(); } return; }
-      var sh = SM.openShift(), sale = SM.buildSale(db, cart); sale.id = 'inv' + (db.seq.sale + 1); sale.no = 'INV-' + (++db.seq.sale); sale.ts = Date.now(); sale.shift = sh.id; sale.cashier = sh.cashier; sale.cust = cart.cust; sale.tier = cart.tier || '';
+      var sh = SM.openShift(), sale = SM.buildSale(db, cart); sale.id = 'inv' + (db.seq.sale + 1); sale.no = 'INV-' + (++db.seq.sale); sale.ts = Date.now(); sale.shift = sh.id; sale.cashier = sh.cashier; sale.cust = cart.cust; sale.tier = cart.tier || ''; sale.offer = sale.offer || '';
       sale.pay = {}; if (v.cash > 0) sale.pay.cash = SM.r2(v.cash); if (v.card > 0) sale.pay.card = SM.r2(v.card); if (v.wallet > 0) { sale.pay.wallet = SM.r2(v.wallet); sale.walletTo = el._wn; } if (v.instapay > 0) sale.pay.instapay = SM.r2(v.instapay); if (v.credit > 0 && cart.cust) sale.pay.credit = SM.r2(v.credit);
       sale.change = SM.r2(Math.max(0, v.cash - need)); sale.paid = SM.r2(v.cash + nc); sale.status = 'done'; sale.pts = 0;
       var crAmt = SM.r2(sale.pay.credit || 0), cashPart = SM.r2(sale.paid - crAmt);

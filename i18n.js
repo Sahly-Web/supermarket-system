@@ -2021,6 +2021,22 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"ordered_qty": [
+"المطلوب",
+"Ordered"
+],
+"received_qty": [
+"الواصل",
+"Received"
+],
+"receive_partial_hint": [
+"عدّل الكمية لو وصل أقل. الباقي يفضل في الطلب.",
+"Lower the quantity if less arrived. The rest stays on the order."
+],
+"received_partial_ok": [
+"تم استلام جزء من {0} — {1} صنف لسه ناقص في الطلب",
+"Partly received {0} — {1} item(s) still outstanding"
+],
 "wa_po": [
 "واتساب للمورد",
 "WhatsApp to supplier"

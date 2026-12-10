@@ -231,6 +231,7 @@
   }
   function lockNow() {
     if (isLocked) return;
+    if (view === 'display') return; /* the customer screen is not a staff session */
     var mins = +db.settings.lockMin || 0;
     if (!mins) return;
     if (curModal || PF) { resetIdle(); return; }

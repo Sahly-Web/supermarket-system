@@ -1082,9 +1082,27 @@
     var body = '<div class="kvs"><div><span>' + t('supplier') + '</span><b>' + supName(po.sup) + '</b></div><div><span>' + t('date') + '</span><b>' + esc(SM.dtF(po.ts)) + '</b></div><div><span>' + t('receive_to') + '</span><b>' + esc(SM.locName(po.loc)) + '</b></div><div><span>' + t('status') + '</span><b>' + badge(t('po_' + po.status), po.status === 'received' ? 'ok' : 'warn') + '</b></div></div>' +
       table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('unit_cost'), c: 'n' }, { h: t('amount'), c: 'n' }], po.lines.map(function (l) { var p = SM.prod(l.pid); return [pname(p), qtyS(l.qty), money(l.cost), money(SM.r2(l.qty * l.cost))]; })) +
       '<div class="tfoot">' + t('total') + ': <b>' + money(po.total) + '</b>' + (po.status === 'received' ? ' · ' + t('paid') + ': ' + money(po.paid) + ' · ' + t('due_supplier') + ': ' + money(SM.r2(po.total - po.paid)) : '') + '</div>' + printButtons(po.id);
-    var foot = []; if (po.status === 'ordered') { foot.push({ label: t('receive_goods'), cls: 'pri', fn: function () { closeModal(); receivePO(po); } }); foot.push({ label: t('delete'), cls: 'danger-o', fn: function () { closeModal(); confirmBox(t('delete_confirm'), function () { db.pos = db.pos.filter(function (x) { return x !== po; }); SM.save(); rerender(); }, { danger: true, yes: t('delete') }); } }); }
+    var foot = [{ label: t('wa_po'), cls: 'ghost', fn: function () { waPO(po); } }]; if (po.status === 'ordered') { foot.push({ label: t('receive_goods'), cls: 'pri', fn: function () { closeModal(); receivePO(po); } }); foot.push({ label: t('delete'), cls: 'danger-o', fn: function () { closeModal(); confirmBox(t('delete_confirm'), function () { db.pos = db.pos.filter(function (x) { return x !== po; }); SM.save(); rerender(); }, { danger: true, yes: t('delete') }); } }); }
     foot.push({ label: t('close'), cls: 'ghost', fn: closeModal });
     modal({ title: t('doc_po') + ' ' + esc(po.no), wide: true, body: body, foot: foot, onOpen: function (el) { bindPrintButtons(el, function () { return function (f) { pfOpen(po.no, poDocBuilder(po), { start: f }); }; }); } });
+  }
+  /* purchase order as a ready WhatsApp message to the supplier */
+  function waText(po) {
+    var sup = SM.find('suppliers', po.sup), out = [];
+    out.push(t('wa_po_head', po.no, L(db.settings.name)));
+    po.lines.forEach(function (l) {
+      var p = SM.prod(l.pid); if (!p) return;
+      out.push('• ' + L(p.name) + ': ' + qtyS(l.qty) + ' ' + unitName(p.unit) + (((p.pack || 1) > 1) ? ' (' + num(l.qty / p.pack) + ' ' + t('carton_word') + ')' : ''));
+    });
+    out.push(t('total') + ': ' + num(SM.r2(po.total)) + ' ' + t('egp_short'));
+    out.push(t('wa_po_tail'));
+    return out.join('\n');
+  }
+  function waPO(po) {
+    var sup = SM.find('suppliers', po.sup);
+    var phone = String((sup && sup.phone) || '').replace(/[^0-9]/g, '');
+    var url = 'https://wa.me/' + (phone ? phone : '') + '?text=' + encodeURIComponent(waText(po));
+    try { window.open(url, '_blank', 'noopener'); } catch (e) {}
   }
   function receivePO(po) {
     var body = '<p class="msg">' + t('receive_msg', esc(po.no), money(po.total), esc(SM.locName(po.loc))) + '</p>' + field(t('paid_now'), '<input id="r_paid" type="number" min="0" step="0.01" value="0" data-autofocus>', '', t('paid_hint'));

@@ -412,7 +412,7 @@
     while (keys.length > 180) { delete db.shortLog[keys.shift()]; }
   };
   SM.db = function () { return db; };
-  SM.reset = function () { db = SM.seed(); SM.save(); return db; };
+  SM.reset = function () { db = SM.seed(); SM.save(); SM.ensureTiers(db); SM.save(); return db; };
   /* Replace the store IN PLACE. app.js captures the db object once at boot, so
      swapping the reference (db = d) left the app rendering and writing one graph
      while SM read and saved another: edits looked saved but never showed up. */
@@ -483,8 +483,42 @@
     if (!d.settings.tiers) d.settings.tiers = [{ id: 'w', name: ['جملة', 'Wholesale'], pct: 10 }, { id: 'hw', name: ['نص جملة', 'Semi-wholesale'], pct: 5 }];
     if (!d.tierSeeded) { d.tierSeeded = true; if (d.customers[2] && d.customers[2].tier == null) d.customers[2].tier = 'w'; if (d.customers[4] && d.customers[4].tier == null) d.customers[4].tier = 'hw'; }
     d.customers.forEach(function (x) { if (x.tier == null) x.tier = ''; });
+    if (!d.staff) d.staff = [
+      { id: 'st1', name: ['أحمد حسن', 'Ahmed Hassan'], role: 'owner', pin: '1111', active: true, perm: {} },
+      { id: 'st2', name: ['منى سمير', 'Mona Samir'], role: 'cashier', pin: '2222', active: true, perm: {} },
+      { id: 'st3', name: ['كريم فؤاد', 'Karim Fouad'], role: 'supervisor', pin: '3333', active: true, perm: {} }
+    ];
+    if (!d.seq.staff) d.seq.staff = d.staff.length;
+    d.staff.forEach(function (s) { if (!s.perm) s.perm = SM.rolePreset(s.role); if (s.active == null) s.active = true; });
+    if (!d.settings.staffId || !SM.staffById(d.settings.staffId)) d.settings.staffId = (d.staff[0] || {}).id || '';
   };
   SM.actor = function () { var sh = SM.openShift(); return sh ? SM.L(sh.cashier) : (SM.isAr() ? 'صاحب المحل' : 'Owner'); };
+
+  /* ---------- staff, roles & permissions (idea 15) ---------- */
+  var PERM_KEYS = ['seeCost', 'seeProfit', 'canEdit', 'canStock', 'canPurchases', 'canReports', 'canSettings'];
+  SM.PERM_KEYS = PERM_KEYS;
+  SM.ROLES = {
+    owner: { name: ['صاحب المحل', 'Owner'], perm: { seeCost: 1, seeProfit: 1, canEdit: 1, canStock: 1, canPurchases: 1, canReports: 1, canSettings: 1 } },
+    supervisor: { name: ['مشرف', 'Supervisor'], perm: { seeCost: 1, seeProfit: 0, canEdit: 0, canStock: 1, canPurchases: 1, canReports: 1, canSettings: 0 } },
+    cashier: { name: ['كاشير', 'Cashier'], perm: { seeCost: 0, seeProfit: 0, canEdit: 0, canStock: 0, canPurchases: 0, canReports: 0, canSettings: 0 } }
+  };
+  SM.roleName = function (r) { return (SM.ROLES[r] || SM.ROLES.cashier).name; };
+  SM.rolePreset = function (r) { var p = (SM.ROLES[r] || SM.ROLES.cashier).perm, o = {}; PERM_KEYS.forEach(function (k) { o[k] = !!p[k]; }); return o; };
+  SM.staffById = function (id) { var out = null; (db.staff || []).forEach(function (s) { if (s.id === id) out = s; }); return out; };
+  SM.staff = function () {
+    var list = db.staff || [], me = SM.staffById(db.settings.staffId);
+    if (!me) { list.forEach(function (s) { if (!me && s.active !== false) me = s; }); }
+    if (!me) me = list[0];
+    if (!me) me = { id: 'st0', name: ['صاحب المحل', 'Owner'], role: 'owner', pin: '', active: true, perm: {} };
+    return me;
+  };
+  SM.isOwner = function () { return SM.staff().role === 'owner'; };
+  SM.can = function (k) {
+    var me = SM.staff();
+    if (me.role === 'owner') return true;
+    if (me.perm && me.perm[k] != null) return !!me.perm[k];
+    return !!SM.rolePreset(me.role)[k];
+  };
   SM.logPrice = function (p, oldP, newP, via, batch) { if (!db.priceLog) db.priceLog = []; db.priceLog.unshift({ ts: Date.now(), who: SM.actor(), pid: p.id, name: p.name, old: oldP, nw: newP, via: via, batch: batch || '' }); if (db.priceLog.length > 2000) db.priceLog.length = 2000; };
   SM.bulkPlan = function (cat, dir, pct, step) {
     var f = 1 + (dir === 'down' ? -1 : 1) * pct / 100, out = [];

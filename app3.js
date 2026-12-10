@@ -1195,6 +1195,109 @@
   var oldSales13 = V.sales.render;
   V.sales.render = function () { return oldSales13.apply(this, arguments) + resCard(); };
 
+  /* ================= 51: weekly order draft from low stock ================= */
+  function lowBySup() {
+    var low = DB().products.filter(function (p) { return p.active !== false && SM.isLow(p); });
+    var by = {}, order = [];
+    low.forEach(function (p) {
+      var s = p.sup || '';
+      if (!by[s]) { by[s] = []; order.push(s); }
+      var st = SM.stockTotal(p.id), mn = p.min || DB().settings.lowDefault || 10;
+      var sug = Math.max(1, Math.ceil((mn * 2 - st) / Math.max(1, p.pack || 1)) * Math.max(1, p.pack || 1));
+      by[s].push({ p: p, st: st, mn: mn, sug: sug });
+    });
+    return order.map(function (k) { return { sup: k, items: by[k] }; });
+  }
+  function draftCard() {
+    var g = lowBySup(), n = g.reduce(function (a, x) { return a + x.items.length; }, 0);
+    var val = 0;
+    g.forEach(function (x) { x.items.forEach(function (it) { val += it.sug * (it.p.cost || 0); }); });
+    return '<div class="card"><div class="cardhead"><h3>' + A('مسودة طلب أسبوعي', 'Weekly order draft') + '</h3>' + badge(num(n) + ' ' + A('صنف ناقص', 'low items'), n ? 'warn' : 'ok') + '</div>' +
+      '<p class="hint">' + A('كل الأصناف اللي تحت الحد، مجموعة على المورد، بكمية مقترحة توصل لضعف الحد. اطبعها كمسودة أمر شراء (' + money(SM.r2(val)) + ' تقديري).', 'Every item below its minimum, grouped by supplier, with a suggested quantity that refills to twice the minimum. Print it as a purchase-order draft (' + money(SM.r2(val)) + ' estimated).') + '</p>' +
+      '<div class="inrow"><button class="btn pri" data-x3="podraft">' + ic('print') + A('اطبع المسودة', 'Print draft') + '</button></div>' +
+      table([{ h: A('المورد', 'Supplier') }, { h: t('product') }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: A('الحد', 'Min'), c: 'n' }, { h: A('الكمية المقترحة', 'Suggested'), c: 'n' }, { h: A('التكلفة', 'Cost'), c: 'n' }],
+        [].concat.apply([], g.map(function (x) {
+          return x.items.map(function (it) { return [esc(supNameOf2(x.sup)), pname(it.p), num(SM.r3(it.st)), num(it.mn), '<b>' + num(it.sug) + '</b>', money(SM.r2(it.sug * (it.p.cost || 0)))]; });
+        })), { empty: A('مفيش أصناف ناقصة — المخزون تمام', 'Nothing low - stock is fine') }) + '</div>';
+  }
+  function printDraft() {
+    var g = lowBySup();
+    X.pfOpen(A('مسودة طلب أسبوعي', 'Weekly order draft'), function () {
+      return '<h2 style="margin:0 0 4px">' + A('مسودة طلب أسبوعي', 'Weekly order draft') + '</h2>' +
+        '<div style="color:#555;font-size:12px;margin-bottom:10px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        g.map(function (x) {
+          return '<div style="margin-top:10px"><div style="font-weight:800;font-size:13px">' + esc(supNameOf2(x.sup)) + '</div>' +
+            '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+            [t('product'), A('المخزون', 'Stock'), A('الحد', 'Min'), A('الكمية', 'Qty'), A('سعر', 'Cost')].map(function (h) { return '<th style="text-align:start;border-bottom:1px solid #ccc;padding:3px">' + h + '</th>'; }).join('') +
+            '</tr></thead><tbody>' + x.items.map(function (it) {
+              return '<tr>' + [pname(it.p), num(SM.r3(it.st)), num(it.mn), num(it.sug), money(it.p.cost || 0)].map(function (c) { return '<td style="border-bottom:1px solid #eee;padding:3px">' + c + '</td>'; }).join('') + '</tr>';
+            }).join('') + '</tbody></table></div>';
+        }).join('') +
+        '<div style="margin-top:16px;font-size:13px">' + A('توقيع المسؤول', 'Approved by') + ': ______________</div>';
+    }, { start: 'a4' });
+  }
+
+  /* ================= 52 + 55: match the supplier invoice, with a supplier discount ================= */
+  function poList() { return (DB().pos || []).slice().reverse().slice(0, 12); }
+  function matchCard() {
+    var rows = poList(), bad = rows.filter(function (o) { return o.matchDiff != null && Math.abs(o.matchDiff) > 0.5; }).length;
+    return '<div class="card"><div class="cardhead"><h3>' + A('مطابقة فاتورة المورد + خصمه', 'Supplier invoice match + discount') + '</h3>' + (bad ? badge(num(bad) + ' ' + A('فرق', 'mismatch'), 'bad') : badge(A('مطابق', 'matched'), 'ok')) + '</div>' +
+      '<p class="hint">' + A('اكتب مبلغ الفاتورة اللي المورد باعتها والخصم اللي اداهولك، والنظام يقارنها بأمر الشراء ويطلع الفرق.', 'Enter the invoice amount the supplier sent and any discount they gave, and the system compares it with the purchase order.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('أمر الشراء', 'Purchase order') + '</span><select id="pm_po">' + rows.map(function (o) { return '<option value="' + o.id + '">' + esc(o.no) + ' — ' + esc(supNameOf2(o.sup)) + ' — ' + money(o.total) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('مبلغ الفاتورة', 'Invoice amount') + '</span><input id="pm_amt" type="number" min="0" step="0.5"></label>' +
+      '<label class="fld"><span>' + A('خصم المورد %', 'Supplier discount %') + '</span><input id="pm_disc" type="number" min="0" max="100" step="0.5" value="0"></label>' +
+      '<button class="btn pri" data-x3="pomatch">' + A('طابق', 'Match') + '</button></div>' +
+      '<div id="pm_res" class="hint"></div>' +
+      table([{ h: A('أمر الشراء', 'PO') }, { h: A('المورد', 'Supplier') }, { h: A('قيمة الأمر', 'PO total'), c: 'n' }, { h: A('خصم', 'Disc'), c: 'n' }, { h: A('الفاتورة', 'Invoice'), c: 'n' }, { h: A('الفرق', 'Diff'), c: 'n' }, { h: A('الحالة', 'Status') }],
+        rows.map(function (o) {
+          var d = o.matchDiff;
+          return ['<b dir="ltr">' + esc(o.no) + '</b>', esc(supNameOf2(o.sup)), money(o.total), o.disc ? pct(o.disc) : '-',
+            o.invoiceAmt != null ? money(o.invoiceAmt) : '-',
+            d != null ? '<b class="' + (Math.abs(d) > 0.5 ? 'neg' : 'pos') + '">' + (d > 0 ? '+' : '') + money(d) + '</b>' : '-',
+            d == null ? badge(A('لسه', 'pending'), 'warn') : (Math.abs(d) > 0.5 ? badge(A('فرق', 'mismatch'), 'bad') : badge(A('مطابق', 'matched'), 'ok'))];
+        }), { empty: A('مفيش أوامر شراء', 'No purchase orders') }) + '</div>';
+  }
+  function poMatch() {
+    var sel = document.getElementById('pm_po'), amtEl = document.getElementById('pm_amt'), dEl = document.getElementById('pm_disc');
+    if (!sel) return;
+    var po = (DB().pos || []).filter(function (o) { return o.id === sel.value; })[0];
+    if (!po) return;
+    var amt = X.readNum(amtEl), disc = X.readNum(dEl);
+    if (!(amt > 0)) { toast(A('اكتب مبلغ الفاتورة', 'Enter the invoice amount'), 'warn'); return; }
+    po.disc = Math.max(0, Math.min(100, disc || 0));
+    po.invoiceAmt = SM.r2(amt);
+    po.matchDiff = SM.r2(amt - po.total * (1 - po.disc / 100));
+    SM.save();
+    var box = document.getElementById('pm_res');
+    if (box) box.innerHTML = esc(po.no) + ': ' + A('المتوقع', 'expected') + ' ' + money(SM.r2(po.total * (1 - po.disc / 100))) + ' · ' + A('الفاتورة', 'invoice') + ' ' + money(po.invoiceAmt) + ' · ' + A('الفرق', 'difference') + ' <b>' + money(po.matchDiff) + '</b>';
+    toast(t('saved'), 'ok');
+    rerender();
+  }
+
+  /* ================= 54: supplier payment schedule ================= */
+  function dueCard() {
+    var rows = (DB().pos || []).filter(function (o) { return (o.status === 'received' || o.recvAt) && !o.paidFull; }).slice().sort(function (a, b) { return (a.due || 9e15) - (b.due || 9e15); });
+    var overdue = rows.filter(function (o) { return o.due && new Date(o.due + 'T23:59:59').getTime() < Date.now(); });
+    var due = rows.reduce(function (a, o) { return a + (o.total || 0) - (o.paid || 0); }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('جدول استحقاقات الموردين', 'Supplier payment schedule') + '</h3>' + (overdue.length ? badge(num(overdue.length) + ' ' + A('متأخر', 'overdue'), 'bad') : badge(money(SM.r2(due)), 'warn')) + '</div>' +
+      '<p class="hint">' + A('كل أمر شراء مستلم ومعاه تاريخ استحقاق. اللي عدّى تاريخه بيظهر بالأحمر عشان تدفعه أو تكلم المورد.', 'Every received purchase order with its due date. Anything past due shows in red so you can pay it or call the supplier.') + '</p>' +
+      table([{ h: A('أمر الشراء', 'PO') }, { h: A('المورد', 'Supplier') }, { h: A('المستحق', 'Due'), c: 'n' }, { h: A('تاريخ الاستحقاق', 'Due date') }, { h: A('الحالة', 'Status') }],
+        rows.slice(0, 25).map(function (o) {
+          var late = o.due && new Date(o.due + 'T23:59:59').getTime() < Date.now();
+          return ['<b dir="ltr">' + esc(o.no) + '</b>', esc(supNameOf2(o.sup)), money(SM.r2((o.total || 0) - (o.paid || 0))),
+            '<input type="date" value="' + esc(o.due || '') + '" data-x3d="' + esc(o.id) + '"> <button class="btn ghost sm" data-x3="podue" data-id="' + esc(o.id) + '">' + t('save') + '</button>',
+            late ? badge(A('متأخر', 'overdue'), 'bad') : (o.due ? badge(A('مجدول', 'scheduled'), 'ok') : badge(A('من غير تاريخ', 'no date'), 'warn'))];
+        }), { empty: A('مفيش مستحقات', 'Nothing outstanding') }) + '</div>';
+  }
+  function poDue(id) {
+    var po = (DB().pos || []).filter(function (o) { return o.id === id; })[0];
+    var el = document.querySelector('[data-x3d="' + id + '"]');
+    if (!po || !el) return;
+    po.due = el.value || ''; SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  var oldPur14 = V.purchases.render;
+  V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1228,6 +1331,9 @@
     if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
     if (act === 'trimcalc') { trimCalc(); e.preventDefault(); return; }
     if (act === 'dlfilter') { DLFILTER = id || 'all'; rerender(); e.preventDefault(); return; }
+    if (act === 'podraft') { printDraft(); e.preventDefault(); return; }
+    if (act === 'pomatch') { poMatch(); e.preventDefault(); return; }
+    if (act === 'podue') { poDue(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1264,7 +1370,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 17, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 18, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

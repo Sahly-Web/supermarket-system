@@ -452,6 +452,17 @@
     do { n++; c = SM.ean13('622' + String(900000000 + db.seq.prod * 13 + n).slice(-9)); } while (SM.byCode(c));
     return c;
   }
+  function supPriceBlock(p) {
+    if (!p || !p.supCost) return '';
+    var rows = Object.keys(p.supCost).filter(function (k) { return p.supCost[k] && p.supCost[k].c > 0; });
+    if (!rows.length) return '';
+    var cheap = SM.supCheapest(p);
+    rows.sort(function (a, b) { return p.supCost[a].c - p.supCost[b].c; });
+    return '<div class="full"><div class="sub" style="margin-top:10px">' + t('sup_prices') + '</div>' +
+      '<div class="chips" style="margin-top:6px">' + rows.map(function (k) {
+        return '<span class="chip' + (cheap && cheap.sup === k ? ' on' : '') + '">' + supName(k) + ' · ' + money(p.supCost[k].c) + '</span>';
+      }).join('') + '</div></div>';
+  }
   function productForm(p) {
     var isNew = !p; p = p || { code: '', name: ['', ''], cat: 'staples', unit: 'pc', cost: 0, price: 0, tax: false, min: db.settings.lowDefault, minF: Math.max(1, Math.round(db.settings.lowDefault / 2)), minR: db.settings.lowDefault, sup: 's1', active: true };
     var sups = db.suppliers.map(function (s) { return [s.id, L(s.name)]; });
@@ -464,7 +475,7 @@
       field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') + field(t('exp_date'), '<input id="f_exp" type="date" value="' + esc(p.exp || '') + '">', '', t('exp_date_hint')) + field(t('pack_label'), '<input id="f_pack" type="number" min="1" step="1" value="' + (p.pack || 1) + '">', '', t('pack_hint')) +
       (isNew ? field(t('open_floor'), '<input id="f_sf" type="number" step="any" min="0" value="0">') + field(t('open_room'), '<input id="f_sr" type="number" step="any" min="0" value="0">') : '') +
       '<label class="chk full"><input id="f_tax" type="checkbox"' + (p.tax ? ' checked' : '') + '> ' + t('taxable', num(db.settings.vat) + '%') + '</label>' +
-      '<label class="chk full"><input id="f_act" type="checkbox"' + (p.active ? ' checked' : '') + '> ' + t('active_sell') + '</label></div><div class="formerr" id="ferr" role="alert"></div>';
+      '<label class="chk full"><input id="f_act" type="checkbox"' + (p.active ? ' checked' : '') + '> ' + t('active_sell') + '</label>' + supPriceBlock(p) + '</div><div class="formerr" id="ferr" role="alert"></div>';
     modal({
       title: isNew ? t('add_product') : t('edit_product'), body: body, wide: true, foot: [
         { label: t('save'), cls: 'pri', fn: save }, { label: t('cancel'), cls: 'ghost', fn: closeModal }].concat(isNew ? [] : [{ label: t('delete'), cls: 'danger-o', fn: del }]),
@@ -1045,11 +1056,14 @@
     function draw() {
       $('#pob').innerHTML = '<div class="grid2">' + field(t('supplier'), '<select id="p_sup">' + opts(db.suppliers.map(function (s) { return [s.id, L(s.name)]; }), P.sup) + '</select>') + field(t('receive_to'), '<select id="p_loc">' + opts([['room', t('loc_room')], ['floor', t('loc_floor')]], P.loc) + '</select>') + '</div>' +
         pickerHTML('pop') + table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('unit_cost'), c: 'n' }, { h: t('amount'), c: 'n' }, { h: '', c: 'act' }], P.lines.map(function (l) {
-          var p = SM.prod(l.pid); return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>', '<input class="qty" type="number" min="0" step="any" value="' + l.qty + '" data-q="' + l.pid + '">', '<input class="qty" type="number" min="0" step="0.01" value="' + l.cost + '" data-c="' + l.pid + '">', money(SM.r2(l.qty * l.cost)), '<button class="iconbtn" data-rm="' + l.pid + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
+          var p = SM.prod(l.pid), last = SM.supPrice(p, P.sup), cheap = SM.supCheapest(p), hint = '';
+          if (last) hint = t('last_price') + ': ' + money(last);
+          if (cheap && cheap.sup !== P.sup) hint += (hint ? ' · ' : '') + t('cheapest_from') + ' ' + supName(cheap.sup) + ': ' + money(cheap.c);
+          return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>' + (hint ? '<div class="sub">' + hint + '</div>' : ''), '<input class="qty" type="number" min="0" step="any" value="' + l.qty + '" data-q="' + l.pid + '">', '<input class="qty" type="number" min="0" step="0.01" value="' + l.cost + '" data-c="' + l.pid + '">', money(SM.r2(l.qty * l.cost)), '<button class="iconbtn" data-rm="' + l.pid + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
         }), { empty: t('add_lines_hint'), stack: false }) + '<div class="tfoot">' + t('total') + ': <b>' + money(total()) + '</b></div><div class="formerr" id="ferr" role="alert"></div>';
       var el = $('#pob');
       $('#p_sup', el).onchange = function (e) { P.sup = e.target.value; }; $('#p_loc', el).onchange = function (e) { P.loc = e.target.value; };
-      wirePicker(el, 'pop', function (p) { var l = P.lines.filter(function (x) { return x.pid === p.id; })[0]; if (l) l.qty++; else P.lines.push({ pid: p.id, qty: 1, cost: p.cost }); draw(); setTimeout(function () { $('#pop').focus(); }, 0); });
+      wirePicker(el, 'pop', function (p) { var l = P.lines.filter(function (x) { return x.pid === p.id; })[0]; if (l) l.qty++; else P.lines.push({ pid: p.id, qty: 1, cost: (SM.supPrice(p, P.sup) || p.cost) }); draw(); setTimeout(function () { $('#pop').focus(); }, 0); });
       $$('[data-q]', el).forEach(function (i) { i.onchange = function () { P.lines.filter(function (x) { return x.pid === i.dataset.q; })[0].qty = Math.max(0, readNum(i)); draw(); }; });
       $$('[data-c]', el).forEach(function (i) { i.onchange = function () { P.lines.filter(function (x) { return x.pid === i.dataset.c; })[0].cost = Math.max(0, readNum(i)); draw(); }; });
       $$('[data-rm]', el).forEach(function (b) { b.onclick = function () { P.lines = P.lines.filter(function (x) { return x.pid !== b.dataset.rm; }); draw(); }; });
@@ -1074,7 +1088,7 @@
     var body = '<p class="msg">' + t('receive_msg', esc(po.no), money(po.total), esc(SM.locName(po.loc))) + '</p>' + field(t('paid_now'), '<input id="r_paid" type="number" min="0" step="0.01" value="0" data-autofocus>', '', t('paid_hint'));
     modal({ title: t('receive_goods'), body: body, foot: [{ label: t('confirm_receive'), cls: 'pri', fn: function () {
       var paid = Math.min(po.total, Math.max(0, readNum($('#r_paid'))));
-      po.lines.forEach(function (l) { SM.move(l.pid, po.loc, l.qty, 'receive', po.no, ''); var p = SM.prod(l.pid); if (p && l.cost > 0) p.cost = l.cost; });
+      po.lines.forEach(function (l) { SM.move(l.pid, po.loc, l.qty, 'receive', po.no, ''); var p = SM.prod(l.pid); if (p && l.cost > 0) { SM.rememberSupCost(p, po.sup, l.cost); p.cost = l.cost; } });
       po.status = 'received'; po.recvAt = Date.now(); po.paid = SM.r2(paid); var s = SM.find('suppliers', po.sup); if (s) s.balance = SM.r2(s.balance + po.total - paid);
       SM.save(); closeModal(); toast(t('received_ok', po.no), 'ok'); rerender();
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });

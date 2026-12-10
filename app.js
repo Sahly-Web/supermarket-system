@@ -626,10 +626,40 @@
       return '<div class="lsheet" style="grid-template-columns:repeat(' + cols + ',' + w + 'mm)">' + all.map(function (p) { return labelHTML(p, w, h); }).join('') + '</div>';
     };
   }
+  function wLabelHTML(p, grams, w, h) {
+    var small = w <= 40, bh = Math.max(6, Math.round(h * (small ? 0.36 : 0.4)));
+    var kg = SM.r3(grams / 1000), code = SM.wCode(p, grams);
+    return '<div class="lbl' + (small ? ' sm' : '') + (w >= 100 ? ' xl' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm">' +
+      '<div class="ln">' + esc(L(p.name)) + '</div>' + SM.bcSVG(code, bh) + '<div class="lc cd">' + esc(code) + '</div>' +
+      '<div class="lc wlw"><b>' + qtyF(kg, 'kg') + ' ' + t('unit_kg') + '</b><span>' + money(SM.r2(kg * p.price)) + '</span></div></div>';
+  }
+  function weightLabelForm() {
+    var kgs = db.products.filter(function (p) { return p.active && p.unit === 'kg'; });
+    if (!kgs.length) { toast(t('wl_none'), 'warn'); return; }
+    modal({ title: t('wl_title'), body: '<p class="hint">' + t('wl_hint') + '</p>' +
+      field(t('product'), '<select id="wl_p">' + opts(kgs.map(function (p) { return [p.id, L(p.name)]; }), kgs[0].id) + '</select>') +
+      field(t('wl_weight'), '<input id="wl_w" type="number" min="0.001" step="0.001" value="1" data-autofocus>') +
+      field(t('copies'), '<input id="wl_c" type="number" min="1" max="200" step="1" value="1">'),
+      foot: [{ label: t('print_labels'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+    function go() {
+      var p = SM.prod($('#wl_p').value), g = Math.round(readNum($('#wl_w')) * 1000), n = Math.max(1, Math.min(200, Math.floor(readNum($('#wl_c')))));
+      if (!p || g <= 0) { toast(t('wl_bad'), 'warn'); return; }
+      closeModal();
+      var size = LSIZES[db.settings.lblSize || '50x30'];
+      pfOpen(t('wl_title'), function (f) {
+        var one = wLabelHTML(p, g, size[0], size[1]), all = [], i;
+        for (i = 0; i < n; i++) all.push(one);
+        if (f.k === 'roll') return all.map(function (x) { return '<div class="rollpage" style="width:' + size[0] + 'mm;height:' + size[1] + 'mm">' + x + '</div>'; }).join('');
+        var cols = Math.max(1, Math.floor((210 - 16) / size[0]));
+        return '<div class="lsheet" style="grid-template-columns:repeat(' + cols + ',' + size[0] + 'mm)">' + all.join('') + '</div>';
+      }, { noLang: true, kind: 'labels', start: 'sheet', formats: [
+        { k: 'sheet', label: t('lbl_sheet'), w: 210, h: 297, m: 8, t: 'lbl-sheet' }, { k: 'roll', label: t('lbl_roll'), w: size[0], h: size[1], m: 0, t: 'lbl-roll' }] });
+    }
+  }
   V.labels = {
     render: function () {
       S.sel = S.sel || {}; S.q = S.q || ''; var size = db.settings.lblSize || '50x30';
-      return head('nav_labels', 'labels_sub', '<button class="btn pri" data-act="print" id="lblPrint">' + ic('print') + t('print_labels') + '</button>') +
+      return head('nav_labels', 'labels_sub', '<button class="btn ghost" data-act="wlabel">' + ic('labels') + t('wl_btn') + '</button><button class="btn pri" data-act="print" id="lblPrint">' + ic('print') + t('print_labels') + '</button>') +
         '<div class="two"><div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_products')) + '" value="' + esc(S.q) + '" autocomplete="off"></div>' +
         '<button class="btn ghost sm" data-act="selall">' + t('select_all') + '</button><button class="btn ghost sm" data-act="sellow">' + t('select_low') + '</button><button class="btn ghost sm" data-act="selnone">' + t('clear') + '</button></div><div id="res">' + this.list() + '</div></div>' +
         '<div class="card sticky"><h3>' + t('label_setup') + '</h3>' + field(t('label_size'), '<select id="lsize">' + opts(Object.keys(LSIZES).map(function (k) { return [k, k.replace('x', ' × ') + ' mm']; }), size) + '</select>') +
@@ -665,6 +695,7 @@
         if (a === 'selall') { db.products.forEach(function (p) { if (p.active) S.sel[p.id] = 1; }); res.innerHTML = self.list(); sum(); }
         else if (a === 'sellow') { S.sel = {}; db.products.forEach(function (p) { if (p.active && SM.isLow(p)) S.sel[p.id] = 1; }); res.innerHTML = self.list(); sum(); }
         else if (a === 'selnone') { S.sel = {}; res.innerHTML = self.list(); sum(); }
+        else if (a === 'wlabel') { weightLabelForm(); }
         else if (a === 'print') {
           var items = []; Object.keys(S.sel).forEach(function (id) { if (S.sel[id] > 0) items.push({ p: SM.prod(id), copies: S.sel[id] }); });
           if (!items.length) { toast(t('pick_labels'), 'warn'); return; }
@@ -1855,6 +1886,13 @@
     var q = digitsToLatin(raw).trim(); if (!q) return;
     var mult = 1, mm = q.match(/^(\d*\.?\d+)\s*[*xX×]\s*(.+)$/);
     if (mm) { mult = parseFloat(mm[1]); q = mm[2].trim(); }
+    /* a weight label carries its own weight: scan it and the kg lands in the cart */
+    var wq = SM.wParse(q);
+    if (wq) {
+      if (!wq.p.active) return notFound(q, t('item_inactive', L(wq.p.name)));
+      setMsg('ok', L(wq.p.name) + ' · ' + qtyF(wq.kg, 'kg') + ' ' + t('unit_kg') + ' ✓'); beep(true);
+      addToCart(wq.p, wq.kg); return;
+    }
     var p = SM.byCode(q);
     if (p) {
       if (!p.active) return notFound(q, t('item_inactive', L(p.name)));

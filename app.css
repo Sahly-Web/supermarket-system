@@ -419,3 +419,42 @@ body[data-cost="0"] .costonly{display:none}
 .lockbox .hint{margin:0 0 14px}
 .lockbox input{width:100%;text-align:center;font-size:22px;letter-spacing:.3em;padding:12px;border:1px solid #cfd8e3;border-radius:12px;margin-bottom:8px}
 .lockbox .btn{margin-top:12px}
+
+/* ---------- customer display (second window) ---------- */
+body[data-view="display"] .ribbon,
+body[data-view="display"] .appbar,
+body[data-view="display"] .side,
+body[data-view="display"] .scrim,
+body[data-view="display"] #toasts { display: none !important; }
+body[data-view="display"] .shell { display: block; }
+body[data-view="display"] main { padding: 0; max-width: none; }
+.cust { min-height: 100vh; display: flex; flex-direction: column; background: #f8fafc; }
+.cust-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 24px; background: #0f766e; color: #fff; }
+.cust-shop { font-size: 30px; font-weight: 800; }
+.cust-tag { font-size: 17px; opacity: .88; }
+.cust-mid { flex: 1; overflow: auto; padding: 16px 24px; }
+.cust-bot { padding: 12px 24px 20px; }
+.cust-welcome { text-align: center; padding: 56px 10px; color: #475569; }
+.cust-welcome .ic.big { width: 92px; height: 92px; opacity: .35; }
+.cust-welcome p { font-size: 26px; margin: 14px 0 0; font-weight: 700; }
+.cust-tbl { width: 100%; border-collapse: collapse; font-size: 22px; }
+.cust-tbl th { text-align: start; font-size: 15px; color: #64748b; font-weight: 600; padding: 8px 10px; border-bottom: 2px solid #e2e8f0; }
+.cust-tbl td { padding: 10px; border-bottom: 1px solid #eef2f7; }
+.cust-tbl .n { text-align: end; font-variant-numeric: tabular-nums; }
+.cust-total, .cust-disc { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; }
+.cust-total { font-size: 26px; border-top: 3px solid #0f766e; }
+.cust-total b { font-size: 44px; font-weight: 800; color: #0f766e; }
+.cust-disc { font-size: 20px; color: #b91c1c; }
+.cust-thanks { text-align: center; padding: 36px 10px; }
+.cust-thanks .ok-i { width: 84px; height: 84px; margin: 0 auto 10px; }
+.cust-thanks h2 { font-size: 34px; margin: 0 0 6px; }
+.cust-thanks p { font-size: 18px; color: #64748b; margin: 0; }
+.cust-note { padding: 10px 24px 14px; font-size: 12px; color: #94a3b8; text-align: center; }
+@media (max-width: 640px) {
+  .cust-shop { font-size: 22px; }
+  .cust-tag { display: none; }
+  .cust-tbl { font-size: 18px; }
+  .cust-total b { font-size: 32px; }
+}
+
+.alertchks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 16px;margin:10px 0}

@@ -635,7 +635,7 @@
 
   /* aggregate sales + returns in a time range -> {revenue,orders,profit,tax,lines:{pid:{qty,rev,profit}},days:{key:rev},pay:{},cat:{}} */
   SM.agg = function (from, to) {
-    var o = { revenue: 0, orders: 0, profit: 0, tax: 0, cost: 0, items: 0, byProd: {}, byDay: {}, byCat: {}, pay: { cash: 0, card: 0, wallet: 0, instapay: 0 }, refunds: 0, disc: 0, byHour: {}, byDayProfit: {}, byDayCost: {}, waste: 0, wasteQty: 0, gross: 0, byReason: {} };
+    var o = { revenue: 0, orders: 0, profit: 0, tax: 0, cost: 0, items: 0, byProd: {}, byDay: {}, byCat: {}, pay: { cash: 0, card: 0, wallet: 0, instapay: 0 }, refunds: 0, disc: 0, byHour: {}, byDayProfit: {}, byDayCost: {}, waste: 0, wasteQty: 0, gross: 0, byReason: {}, byBranch: {}, byCashier: {} };
     function addLine(l, sign, ts) {
       var rev = (l.amt - l.tax) * sign, cost = l.cost * l.qty * sign, pr = SM.prod(l.pid);
       var b = o.byProd[l.pid] || (o.byProd[l.pid] = { qty: 0, rev: 0, profit: 0, gross: 0 });
@@ -647,6 +647,9 @@
     db.sales.forEach(function (s) {
       if (s.ts < from || s.ts > to) return;
       o.orders++; o.revenue += s.total; o.disc += s.cd || 0;
+      var bk = s.branch || (db.settings && db.settings.posLoc) || 'floor', ck = s.cashier || '-';
+      var bb = o.byBranch[bk] || (o.byBranch[bk] = { rev: 0, orders: 0 }); bb.rev += s.total; bb.orders++;
+      var kb = o.byCashier[ck] || (o.byCashier[ck] = { rev: 0, orders: 0 }); kb.rev += s.total; kb.orders++;
       var k = SM.dayKey(s.ts); o.byDay[k] = (o.byDay[k] || 0) + s.total;
       var h = new Date(s.ts).getHours(); o.byHour[h] = (o.byHour[h] || 0) + s.total;
       for (var m in s.pay) o.pay[m] = (o.pay[m] || 0) + (m === 'cash' ? s.pay[m] - (s.change || 0) : s.pay[m]);

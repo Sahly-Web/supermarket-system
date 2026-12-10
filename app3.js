@@ -939,6 +939,74 @@
   /* ================= 111: pickup from the branch + 115: minimum online order ================= */
   function minOrder() { var s = DB().settings; if (!(s.minOrder > 0)) s.minOrder = 0; return s.minOrder; }
 
+  /* ================= 118 + 121: produce trimming, real cost per sellable kilo ================= */
+  function trimList() { var d = DB(); d.trims = d.trims || []; return d.trims; }
+  function kgItems() { return DB().products.filter(function (p) { return p.active !== false && p.unit === 'kg'; }); }
+  function trimCard() {
+    var items = kgItems(), rows = trimList().slice().reverse().slice(0, 20);
+    var totLoss = rows.reduce(function (a, x) { return a + (x.lossKg || 0); }, 0);
+    var totVal = rows.reduce(function (a, x) { return a + (x.lossVal || 0); }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('تصفية الخضار والفاكهة', 'Produce trimming') + '</h3>' + badge(money(totVal), totVal ? 'warn' : '') + '</div>' +
+      '<p class="hint">' + A('الخضار بتفقد وزن وهي بتتصفى. احسب الكيلو الحقيقي بعد التصفية عشان تعرف تكسب كام فعلًا وتحط سعر صح.', 'Produce loses weight when trimmed. Work out the real cost per sellable kilo so you price it right.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="tr_p">' + items.map(function (p) { return '<option value="' + p.id + '">' + esc(L(p.name)) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('الوزن قبل (كجم)', 'Weight before (kg)') + '</span><input id="tr_b" type="number" min="0" step="0.1" placeholder="10"></label>' +
+      '<label class="fld"><span>' + A('سعر الشراء/كجم', 'Cost per kg') + '</span><input id="tr_c" type="number" min="0" step="0.5" placeholder="0"></label>' +
+      '<label class="fld"><span>' + A('الوزن بعد (كجم)', 'Weight after (kg)') + '</span><input id="tr_a" type="number" min="0" step="0.1" placeholder="8"></label>' +
+      '<label class="fld"><span>' + A('هامش الربح %', 'Margin %') + '</span><input id="tr_m" type="number" min="0" max="200" step="1" value="20"></label>' +
+      '<button class="btn pri" data-x3="trimcalc">' + A('احسب', 'Calculate') + '</button>' +
+      '<button class="btn ghost" data-x3="trimsave">' + A('احفظ في السجل', 'Save to log') + '</button></div>' +
+      '<div id="trimres" class="hint"></div>' +
+      table([{ h: t('date') }, { h: t('product') }, { h: A('قبل', 'Before'), c: 'n' }, { h: A('بعد', 'After'), c: 'n' }, { h: A('الفاقد', 'Loss'), c: 'n' }, { h: A('كيلو حقيقي', 'Real /kg'), c: 'n' }],
+        rows.map(function (x) {
+          var p = SM.prod(x.pid);
+          return [esc(SM.dtF(x.ts)), p ? pname(p) : '-', qtyS(x.before), qtyS(x.after), pct(x.lossPct || 0), money(x.real || 0)];
+        }), { empty: A('مفيش تصفية مسجلة', 'No trimming logged') }) + '</div>';
+  }
+  function trimRead() {
+    var pid = (document.getElementById('tr_p') || {}).value;
+    var p = SM.prod(pid);
+    var b = X.readNum(document.getElementById('tr_b')), c = X.readNum(document.getElementById('tr_c')), a = X.readNum(document.getElementById('tr_a')), m = X.readNum(document.getElementById('tr_m'));
+    if (!p) return null;
+    if (!c) c = SM.costOf(p);
+    if (!(b > 0) || !(a >= 0) || a > b) return null;
+    var lossKg = SM.r3(b - a), lossPct = b ? lossKg / b * 100 : 0, total = SM.r2(b * c);
+    var real = a > 0 ? SM.r2(total / a) : 0;
+    var sell = m >= 0 ? SM.r2(real * (1 + m / 100)) : 0;
+    return { p: p, before: b, after: a, cost: c, margin: m, lossKg: lossKg, lossPct: lossPct, lossVal: SM.r2(lossKg * c), real: real, sell: sell, total: total };
+  }
+  function trimCalc() {
+    var r = trimRead(), box = document.getElementById('trimres');
+    if (!r) { if (box) box.textContent = A('اكتب الأوزان الأول (الوزن بعد التصفية لازم يكون أقل من قبله)', 'Enter the weights first (after must be less than before)'); return null; }
+    if (box) {
+      box.innerHTML = '<b>' + esc(L(r.p.name)) + '</b>: ' + A('الفاقد', 'loss') + ' ' + qtyS(r.lossKg) + ' (' + pct(r.lossPct) + ') · ' +
+        A('تكلفة الكيلو الحقيقي', 'real cost per kg') + ' <b>' + money(r.real) + '</b> · ' +
+        A('سعر البيع المقترح', 'suggested price') + ' <b>' + money(r.sell) + '</b> (' + A('هامش', 'margin') + ' ' + num(r.margin) + '%)';
+    }
+    return r;
+  }
+  function trimSave() {
+    var r = trimCalc(); if (!r) return;
+    var d = DB(); d.seq.tr2 = (d.seq.tr2 || 0) + 1;
+    trimList().push({ id: 'tr' + d.seq.tr2, ts: Date.now(), pid: r.p.id, before: r.before, after: r.after, cost: r.cost, margin: r.margin, lossKg: r.lossKg, lossPct: r.lossPct, lossVal: r.lossVal, real: r.real, sell: r.sell });
+    SM.save(); toast(A('اتحفظت في السجل', 'Saved to the log'), 'ok'); rerender();
+  }
+  var oldInv9 = V.inventory.render;
+  V.inventory.render = function () { return oldInv9.apply(this, arguments) + trimCard(); };
+
+  /* ================= 120: price per kilo and per box ================= */
+  function packCard() {
+    var rows = DB().products.filter(function (p) { return p.active !== false && ((p.pack || 1) > 1 || p.unit === 'kg'); });
+    return '<div class="card"><div class="cardhead"><h3>' + A('سعر الكيلو والعلبة', 'Price per kilo and per box') + '</h3>' + badge(num(rows.length) + ' ' + A('صنف', 'items'), '') + '</div>' +
+      '<p class="hint">' + A('العلبة فيها كام؟ والكيلو بكام؟ عشان تعرف تبيع بالعلبة أو بالكيلو من غير ما تخسر.', 'How many in a box, and what does a kilo cost? So you can sell by box or by weight without losing.') + '</p>' +
+      table([{ h: t('product') }, { h: A('الوحدة', 'Unit') }, { h: A('في العلبة', 'Per box'), c: 'n' }, { h: A('سعر الوحدة', 'Unit price'), c: 'n' }, { h: A('سعر العلبة', 'Box price'), c: 'n' }, { h: A('تكلفة الوحدة', 'Unit cost'), c: 'n' }],
+        rows.slice(0, 40).map(function (p) {
+          var pk = p.pack || 1;
+          return ['<b>' + pname(p) + '</b>', esc(t('unit_' + (p.unit || 'pc'))), num(pk), money(SM.unitPrice(p, '')), money(SM.r2(SM.unitPrice(p, '') * pk)), money(SM.costOf(p))];
+        }), { empty: t('no_data') }) + '</div>';
+  }
+  var oldProd9 = V.products.render;
+  V.products.render = function () { return oldProd9.apply(this, arguments) + packCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -970,6 +1038,8 @@
     if (act === 'dcsave') { var pe = document.getElementById('dc_pct'); DB().settings.deliveryComm = Math.max(0, Math.min(50, X.readNum(pe) || 0)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
     if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
+    if (act === 'trimcalc') { trimCalc(); e.preventDefault(); return; }
+    if (act === 'trimsave') { trimSave(); e.preventDefault(); return; }
     if (act === 'catwa') { waCatalogue(); e.preventDefault(); return; }
     if (act === 'dlsave') { DB().settings.minOrder = Math.max(0, X.readNum(document.getElementById('dl_min')) || 0); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'shprint') { printHandover(); e.preventDefault(); return; }
@@ -992,7 +1062,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 12, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 13, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

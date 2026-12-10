@@ -2021,6 +2021,22 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"pack_price": [
+"سعر الكرتونة",
+"Carton price"
+],
+"pack_label": [
+"الوحدات في الكرتونة",
+"Units per carton"
+],
+"pack_hint": [
+"عدد العلب أو القطع اللي جوه الكرتونة. سيبها ١ لو بيتباع بالقطعة.",
+"How many pieces a carton holds. Leave it 1 if you buy and sell singles."
+],
+"per_pack": [
+"في الكرتونة",
+"per carton"
+],
 "nav_expiry": [
 "الصلاحية",
 "Expiry"

@@ -333,8 +333,9 @@ body[data-view=pos] main{padding:12px 14px 20px}
 
 /* tabs wrap on phones so every tab stays findable */
 @media (max-width:640px){
-  .tabs{flex-wrap:wrap;overflow-x:visible;row-gap:2px}
-  .tab{padding:9px 11px;font-size:13.5px}
+  .tabs{flex-wrap:wrap;overflow-x:visible;gap:6px;border-bottom:0;margin-bottom:12px}
+  .tab{border:1.5px solid var(--hair);border-radius:999px;padding:7px 12px;font-size:13.5px;margin-bottom:0;background:#fff}
+  .tab.on{background:var(--navy);border-color:var(--navy);color:#fff}
   .daystrip{gap:6px}
   .daystrip .chip{font-size:12.5px;padding:5px 10px}
 }

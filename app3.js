@@ -191,9 +191,11 @@
       '<p class="hint">' + A('أصناف عندها مخزون يكفي أكتر من ' + num(lim) + ' يوم بيع. الفلوس دي واقفة على الرف.', 'Items whose stock covers more than ' + num(lim) + ' days of sales. That money is sitting on the shelf.') + '</p>' +
       '<div class="inrow"><label class="fld"><span>' + A('أكتر من كام يوم بيع؟', 'More than how many days of stock?') + '</span><input id="ov_days" type="number" min="7" max="365" value="' + lim + '"></label>' +
       '<button class="btn ghost" data-x3="ovsave">' + t('save') + '</button></div>' +
-      table([{ h: t('product') }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: A('اتباع 30 يوم', 'Sold 30d'), c: 'n' }, { h: A('يكفي كام يوم', 'Days cover'), c: 'n' }, { h: A('قيمة التكلفة', 'Cost value'), c: 'n' }],
+      table([{ h: t('product') }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: A('اتباع 30 يوم', 'Sold 30d'), c: 'n' }, { h: A('يكفي كام يوم', 'Days cover'), c: 'n' }, { h: A('الحد الأقصى', 'Max'), c: 'n' }, { h: A('قيمة التكلفة', 'Cost value'), c: 'n' }],
         rows.slice(0, 40).map(function (x) {
-          return ['<b>' + pname(x.p) + '</b>', num(SM.r3(x.q)), num(SM.r3(x.sold30)), x.cover === Infinity ? A('مش بيتباع', 'not selling') : num(Math.round(x.cover)), money(x.val)];
+          var over = x.p.max > 0 && x.q > x.p.max;
+          return ['<b>' + pname(x.p) + '</b>' + (over ? ' ' + badge(A('فوق الحد', 'over max'), 'bad') : ''), num(SM.r3(x.q)), num(SM.r3(x.sold30)), x.cover === Infinity ? A('مش بيتباع', 'not selling') : num(Math.round(x.cover)),
+            '<input class="qty" type="number" min="0" step="10" value="' + (x.p.max || '') + '" data-x3m="' + esc(x.p.id) + '"> <button class="btn ghost sm" data-x3="maxsave" data-id="' + esc(x.p.id) + '">' + t('save') + '</button>', money(x.val)];
         }), { empty: A('مفيش بضاعة راكدة — تمام', 'No overstock — all good') }) + '</div>';
   }
   var oldInv = V.inventory.render;
@@ -1121,6 +1123,38 @@
   var oldPur11 = V.purchases.render;
   V.purchases.render = function () { return oldPur11.apply(this, arguments) + nearExpCard(); };
 
+  /* ================= 99 + 100: font size and night mode ================= */
+  (function () {
+    var st = document.createElement('style'); st.id = 'x3darkcss';
+    st.textContent = 'html.x3dark{--bg:#0e1822;--card:#16232f;--ice:#132030;--ice2:#1b2c3d;--ink:#e9eff7;--ink2:#9db0c4;--hair:#25384a}' +
+      'html.x3dark body{background:#0e1822;color:#e9eff7}' +
+      'html.x3dark .appbar,html.x3dark .card,html.x3dark .pos-r,html.x3dark .pos-l{background:#16232f;border-color:#25384a}' +
+      'html.x3dark .cardhead h3,html.x3dark h1,html.x3dark h2,html.x3dark h3{color:#cfe3ff}' +
+      'html.x3dark table th{color:#9db0c4;border-color:#25384a}html.x3dark table td{border-color:#1e2f40}' +
+      'html.x3dark input,html.x3dark select,html.x3dark textarea{background:#0f1c27;color:#e9eff7;border-color:#2b4157}' +
+      'html.x3dark .tile{background:#1b2c3d;color:#e9eff7;border-color:#25384a}' +
+      'html.x3dark .kpi{background:#16232f;border-color:#25384a}' +
+      'html.x3dark .hint,html.x3dark .sub{color:#9db0c4}';
+    document.head.appendChild(st);
+  })();
+  function uiApply() {
+    var s = DB().settings, z = s.uiFont === 'sm' ? 0.92 : (s.uiFont === 'lg' ? 1.12 : 1);
+    document.body.style.zoom = z;
+    document.documentElement.classList.toggle('x3dark', !!s.dark);
+  }
+  function uiCard() {
+    var s = DB().settings;
+    return '<div class="card"><div class="cardhead"><h3>' + A('شكل الشاشة', 'Screen appearance') + '</h3></div>' +
+      '<p class="hint">' + A('كبّر الخط لو الشاشة بعيدة عن عين الكاشير، وشغّل الوضع الليلي لو المحل إضاءته واطية.', 'Make the text bigger if the screen is far from the cashier, and switch on night mode if the shop is dim.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('حجم الخط', 'Text size') + '</span><select id="ui_font">' +
+      [['sm', A('صغير', 'Small')], ['md', A('عادي', 'Normal')], ['lg', A('كبير', 'Large')]].map(function (o) { return '<option value="' + o[0] + '"' + ((s.uiFont || 'md') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('الوضع الليلي', 'Night mode') + '</span><select id="ui_dark">' +
+      [['0', A('مقفول', 'Off')], ['1', A('شغال', 'On')]].map(function (o) { return '<option value="' + o[0] + '"' + (!!s.dark === (o[0] === '1') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="btn pri" data-x3="uisave">' + t('save') + '</button></div></div>';
+  }
+  var oldSet12 = V.settings.render;
+  V.settings.render = function () { return oldSet12.apply(this, arguments) + uiCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1154,6 +1188,15 @@
     if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
     if (act === 'trimcalc') { trimCalc(); e.preventDefault(); return; }
     if (act === 'dlfilter') { DLFILTER = id || 'all'; rerender(); e.preventDefault(); return; }
+    if (act === 'uisave') {
+      var f = document.getElementById('ui_font'), dk = document.getElementById('ui_dark');
+      DB().settings.uiFont = f ? f.value : 'md'; DB().settings.dark = dk ? dk.value === '1' : false;
+      SM.save(); uiApply(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
+    if (act === 'maxsave') {
+      var mp = SM.prod(id), mi = document.querySelector('[data-x3m="' + id + '"]');
+      if (!mp || !mi) return; mp.max = Math.max(0, X.readNum(mi)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
     if (act === 'trimsave') { trimSave(); e.preventDefault(); return; }
     if (act === 'catwa') { waCatalogue(); e.preventDefault(); return; }
     if (act === 'dlsave') { DB().settings.minOrder = Math.max(0, X.readNum(document.getElementById('dl_min')) || 0); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
@@ -1174,10 +1217,11 @@
       setTimeout(watchDigits, 60); e.preventDefault(); return;
     }
   });
+  uiApply();
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 15, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 16, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

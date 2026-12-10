@@ -366,6 +366,7 @@
           if (!db.seq.cd) db.seq.cd = 0;
           db.customers.forEach(function (c) { if (c.bal == null) c.bal = 0; if (!c.ledger) c.ledger = []; }); } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
+    SM.ensureTiers(db);
     return db;
   };
   SM.save = function (opts) {
@@ -420,6 +421,7 @@
       Object.keys(db).forEach(function (k) { if (!(k in d)) delete db[k]; });
       Object.keys(d).forEach(function (k) { db[k] = d[k]; });
     } else { db = d; }
+    try { SM.ensureTiers(db); } catch (e) {}
     SM.save({ quiet: !!quiet });
   };
   SM.id = function (pfx, key) { db.seq[key] = (db.seq[key] || 0) + 1; return pfx + db.seq[key]; };
@@ -456,12 +458,25 @@
 
   /* ---------- sale maths ---------- */
   /* cart: {lines:[{pid,qty,disc}], disc:{type,v}}  -> priced sale object (not saved) */
+  SM.tierDefs = function (d) { d = d || db; return (d.settings && d.settings.tiers) || []; };
+  SM.tierName = function (id, d) { var x = SM.tierDefs(d).filter(function (q) { return q.id === id; })[0]; return x ? SM.L(x.name) : ''; };
+  SM.tierPrice = function (p, tier, d) {
+    if (!tier) return p.price;
+    if (p.tp && p.tp[tier] > 0) return p.tp[tier];
+    var x = SM.tierDefs(d).filter(function (q) { return q.id === tier; })[0]; if (!x) return p.price;
+    return SM.r2(p.price * (1 - (x.pct || 0) / 100));
+  };
+  SM.ensureTiers = function (d) {
+    if (!d.settings.tiers) d.settings.tiers = [{ id: 'w', name: ['جملة', 'Wholesale'], pct: 10 }, { id: 'hw', name: ['نص جملة', 'Semi-wholesale'], pct: 5 }];
+    if (!d.tierSeeded) { d.tierSeeded = true; if (d.customers[2] && d.customers[2].tier == null) d.customers[2].tier = 'w'; if (d.customers[4] && d.customers[4].tier == null) d.customers[4].tier = 'hw'; }
+    d.customers.forEach(function (x) { if (x.tier == null) x.tier = ''; });
+  };
   SM.buildSale = function (d, cart, opts, noStock) {
     d = d || db; var rate = d.settings.vat || 0, lines = [], sub = 0, i;
     for (i = 0; i < cart.lines.length; i++) {
       var cl = cart.lines[i], p = SM.prod(cl.pid, d); if (!p) continue;
-      var gross = p.price * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
-      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: p.price, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
+      var tp = SM.tierPrice(p, cart.tier, d), gross = tp * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
+      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: tp, list: p.price, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
       sub += net;
     }
     sub = SM.r2(sub);
@@ -474,7 +489,7 @@
     });
     var amtSum = lines.reduce(function (a, l) { return a + l.amt; }, 0), diff = SM.r2(total - amtSum);
     if (lines.length && Math.abs(diff) > 0) lines[lines.length - 1].amt = SM.r2(lines[lines.length - 1].amt + diff);
-    return { lines: lines, sub: sub, cd: cd, discType: D.type, discV: D.v || 0, tax: SM.r2(tax), total: total };
+    return { tier: cart.tier || '', lines: lines, sub: sub, cd: cd, discType: D.type, discV: D.v || 0, tax: SM.r2(tax), total: total };
   };
   SM.saleReturned = function (sale) { var t = 0; db.returns.forEach(function (r) { if (r.sale === sale.id) t += r.refund; }); return SM.r2(t); };
 

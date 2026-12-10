@@ -38,6 +38,31 @@
   SM.dateF = function (ts) { return new Date(ts).toLocaleDateString(loc(), { year: 'numeric', month: 'short', day: 'numeric' }); };
   SM.timeF = function (ts) { return new Date(ts).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: !SM.isAr() ? true : true }); };
   SM.dtF = function (ts) { return SM.dateF(ts) + ' ' + SM.timeF(ts); };
+  /* ---------- expiry ---------- */
+  SM.expDays = function (p) {
+    if (!p || !p.exp) return null;
+    var t = new Date(p.exp + 'T23:59:59').getTime();
+    if (isNaN(t)) return null;
+    return Math.ceil((t - Date.now()) / 86400e3);
+  };
+  SM.expState = function (p) {
+    var d = SM.expDays(p);
+    if (d === null) return '';
+    if (d < 0) return 'expired';
+    if (d <= 7) return 'soon';
+    if (d <= 30) return 'near';
+    return 'ok';
+  };
+  SM.seedExp = function (d) {
+    var perish = { dairy: 1, meat: 1, produce: 1, bakery: 1, frozen: 1 };
+    d.products.forEach(function (p, i) {
+      if (p.exp !== undefined) return;
+      if (!perish[p.cat]) { p.exp = ''; return; }
+      var days = [-3, 2, 5, 9, 14, 21, 30, 45, 60, 90][(i * 7 + 3) % 10];
+      p.exp = SM.dayKey(Date.now() + days * 86400e3);
+    });
+  };
+
   SM.dayKey = function (ts) { var d = new Date(ts); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
   SM.dayLabel = function (key) { var p = key.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(loc(), { month: 'short', day: 'numeric' }); };
   SM.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -267,6 +292,7 @@
     po2.total = SM.r2(po2.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); d.pos.push(po2);
     [['p3', 'expired', 6, 3], ['p14', 'expired', 2, 1], ['p10', 'damaged', 4, 2], ['p44', 'spoiled', 3.5, 4]].forEach(function (w, i) { var pr = SM.prod(w[0], d); d.waste.push({ id: 'w' + (i + 1), ts: now - w[3] * 86400e3, pid: w[0], qty: w[2], loc: 'floor', reason: w[1], cost: pr.cost, note: '' }); });
     d.seq.po = 102;
+    SM.seedExp(d); d.expSeeded = true;
     d.shortLog = SM.buildShortLog(d, 14);
     return d;
   };
@@ -277,7 +303,8 @@
     SM.load.mirrored = false;
     try { var raw = localStorage.getItem(LS_DB); if (raw) { SM.load.mirrored = true; db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else { if (!db.waste) db.waste = [];
           db.products.forEach(function (p) { if (p.minF == null) p.minF = Math.max(1, Math.round((p.min || 0) / 2)); if (p.minR == null) p.minR = (p.min || 0); });
-          if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14); } } } catch (e) { db = null; }
+          if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14);
+          if (!db.expSeeded) { SM.seedExp(db); db.expSeeded = true; } } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };

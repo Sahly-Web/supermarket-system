@@ -294,6 +294,7 @@
     d.seq.po = 102;
     SM.seedExp(d); d.expSeeded = true;
     SM.seedDead(d);
+    SM.seedPacks(d);
     d.shortLog = SM.buildShortLog(d, 14);
     return d;
   };

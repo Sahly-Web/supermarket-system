@@ -1,0 +1,21 @@
+{
+  "name": "سهلي سوبر ماركت — سيستم كاشير ومخزن",
+  "short_name": "سهلي سوبر",
+  "description": "سيستم سوبر ماركت كامل: كاشير بالباركود، مخزن، مشتريات، أرباح وطباعة. نسخة تجريبية من سهلي ويب.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F7FB",
+  "theme_color": "#0D3B66",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

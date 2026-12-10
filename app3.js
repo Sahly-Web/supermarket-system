@@ -6,7 +6,7 @@
   var X = window.__SMX;
   if (!X) { if (window.console) console.warn('app3.js: app.js did not expose __SMX'); return; }
   var SM = X.SM, V = X.V, t = X.t, esc = X.esc, money = X.money, num = X.num, table = X.table,
-      badge = X.badge, dts = X.dts, ic = X.ic, toast = X.toast, L = X.L, $ = X.$, rerender = X.rerender;
+      badge = X.badge, dts = X.dts, ic = X.ic, toast = X.toast, L = X.L, $ = X.$, rerender = X.rerender, qtyS = X.qtyS;
   function DB() { return X.db; }
   /* bilingual text without touching i18n.js */
   function A(ar, en) { return SM.isAr() ? ar : en; }
@@ -156,7 +156,7 @@
   };
 
   /* add the four tabs to the reports view without touching app.js */
-  var TABS = [['hours', A('الساعات', 'Hours')], ['abc', A('ABC', 'ABC')], ['returns', A('المرتجعات', 'Returns')], ['disc', A('الخصومات', 'Discounts')]];
+  var TABS = [['hours', A('الساعات', 'Hours')], ['abc', A('ABC', 'ABC')], ['returns', A('المرتجعات', 'Returns')], ['disc', A('الخصومات', 'Discounts')], ['suppliers', A('الموردين', 'Suppliers')]];
   var oldRep = V.reports.render;
   V.reports.render = function () {
     var html = oldRep.apply(this, arguments), st = X.S;
@@ -235,7 +235,183 @@
     }
   });
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 2, tabs: TABS.map(function (x) { return x[0]; }) };
+  /* ================= 80/81: reprint a receipt ================= */
+  function docBox(o) {
+    var s = DB().settings;
+    var h = '<div class="dhead"><div class="biz"><div class="nm">' + esc(L(s.name)) + '</div><div class="sm">' + esc(L(s.addr)) + '</div><div class="sm"><bdi class="ltr">' + esc(s.phone || '') + '</bdi></div></div>' +
+      '<div class="dno"><div class="dtitle">' + esc(o.title) + '</div><b class="ltr">' + esc(o.no || '') + '</b><div class="sm">' + esc(SM.dtF(o.ts)) + '</div></div></div>';
+    var tb = '<table class="dt"><thead><tr>' + o.cols.map(function (c) { return '<th class="' + (c.c || '') + '">' + esc(c.h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      o.rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td class="' + (o.cols[i].c || '') + '">' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+    var tot = '<div class="dtot">' + (o.totals || []).map(function (x) { return '<div class="r' + (x[2] ? ' big' : '') + '"><span>' + esc(x[0]) + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
+    return h + tb + tot + (o.barcode ? SM.bcBlock(o.barcode, 11) : '') + '<div class="dfoot">' + esc(A('شكرًا لتعاملكم معنا', 'Thank you for shopping with us')) + '</div>';
+  }
+  function reprintSale(s) {
+    X.pfOpen(s.no, function () {
+      return docBox({
+        title: A('فاتورة', 'Invoice'), no: s.no, ts: s.ts,
+        cols: [{ h: '#', c: 'n' }, { h: t('item') }, { h: t('qty'), c: 'n' }, { h: t('price'), c: 'n' }, { h: t('amount'), c: 'n' }],
+        rows: s.lines.map(function (l, i) { return [num(i + 1), esc(L(l.name)), qtyS(l.qty), money(l.price), money(l.amt)]; }),
+        totals: [[A('الإجمالي', 'Total'), money(s.total), 1], [A('المدفوع', 'Paid'), money(s.paid || s.total)], [A('الباقي', 'Change'), money(s.change || 0)], [A('الكاشير', 'Cashier'), esc(s.cashier || '-')]],
+        barcode: s.no
+      });
+    }, { start: DB().settings.fmt });
+  }
+  function salesCard() {
+    var list = (DB().sales || []).slice(-12).reverse();
+    return '<div class="card"><div class="cardhead"><h3>' + A('إعادة طباعة فاتورة', 'Reprint an invoice') + '</h3><span class="sub">' + A('آخر ١٢ فاتورة', 'last 12 invoices') + '</span></div>' +
+      table([{ h: A('فاتورة', 'Invoice') }, { h: t('date') }, { h: t('customer') }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: '', c: 'act' }],
+        list.map(function (s) {
+          var cu = s.cust ? SM.find('customers', s.cust) : null;
+          return ['<span class="ltr">' + esc(s.no) + '</span>', esc(dts(s.ts)), cu ? esc(L(cu.name)) : A('عميل نقدي', 'Cash customer'), money(s.total),
+            '<button class="btn ghost sm" data-x3="rpt" data-id="' + esc(s.id) + '">' + ic('print') + A('طباعة', 'Print') + '</button>'];
+        }), { empty: t('no_data') }) + '</div>';
+  }
+
+  /* ================= 57/62: customer card + their invoices ================= */
+  function custCard() {
+    var cs = (DB().customers || []).slice(0, 40);
+    return '<div class="card"><div class="cardhead"><h3>' + A('كروت العملاء وفواتيرهم', 'Customer cards and invoices') + '</h3></div>' +
+      '<p class="hint">' + A('اطبع كارت للعميل بباركوده عشان الكاشير يقراه، أو افتح آخر فواتيره.', 'Print a barcoded card so the cashier can scan it, or open the customer\'s last invoices.') + '</p>' +
+      table([{ h: t('customer') }, { h: t('phone') }, { h: t('points'), c: 'n' }, { h: A('الآجل', 'Credit'), c: 'n' }, { h: '', c: 'act' }],
+        cs.map(function (c) {
+          return ['<b>' + esc(L(c.name)) + '</b>', '<span class="ltr">' + esc(c.phone || '-') + '</span>', num(c.points || 0), money(c.bal || 0),
+            '<button class="btn ghost sm" data-x3="ccard" data-id="' + esc(c.id) + '">' + ic('user') + A('كارت', 'Card') + '</button> ' +
+            '<button class="btn ghost sm" data-x3="cinv" data-id="' + esc(c.id) + '">' + A('فواتيره', 'Invoices') + '</button>'];
+        }), { empty: t('no_data') }) + '</div>';
+  }
+  function printCustCard(c) {
+    var code = String(c.phone || c.id).replace(/\D/g, '') || String(c.id);
+    X.pfOpen(A('كارت عميل', 'Customer card'), function () {
+      return '<div class="dhead"><div class="biz"><div class="nm">' + esc(L(DB().settings.name)) + '</div><div class="sm">' + A('كارت عميل', 'Customer card') + '</div></div></div>' +
+        '<div style="padding:10px 0"><div style="font-size:22px;font-weight:900">' + esc(L(c.name)) + '</div>' +
+        '<div style="font-size:14px"><bdi class="ltr">' + esc(c.phone || '') + '</bdi></div>' +
+        '<div style="font-size:14px;margin-top:6px">' + A('النقاط', 'Points') + ': <b>' + num(c.points || 0) + '</b> · ' + A('الآجل', 'Credit') + ': <b>' + money(c.bal || 0) + '</b></div></div>' +
+        SM.bcBlock(code, 14);
+    }, { start: 'label' });
+  }
+  function custInvoices(c) {
+    var mine = (DB().sales || []).filter(function (s) { return s.cust === c.id; }).sort(function (x, y) { return y.ts - x.ts; });
+    var rows = mine.slice(0, 10).map(function (s) {
+      return ['<span class="ltr">' + esc(s.no) + '</span>', esc(dts(s.ts)), num((s.lines || []).length), money(s.total), s.payStatus === 'paid' ? badge(A('مدفوعة', 'Paid'), 'ok') : badge(A('آجل', 'Credit'), 'warn')];
+    });
+    X.modal({
+      title: A('آخر فواتير', 'Last invoices') + ' — ' + L(c.name), wide: true,
+      body: '<div class="kpis">' + kpi(A('عدد الفواتير', 'Invoices'), num(c.orders || mine.length)) + kpi(A('إجمالي المشتريات', 'Total spent'), money(c.spent || 0)) + kpi(A('النقاط', 'Points'), num(c.points || 0)) + kpi(A('الآجل', 'Credit'), money(c.bal || 0), '', (c.bal || 0) > 0 ? 'warn' : '') + '</div>' +
+        table([{ h: A('فاتورة', 'Invoice') }, { h: t('date') }, { h: A('أصناف', 'Items'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('الحالة', 'Status') }], rows, { empty: t('no_data') }),
+      noFocus: true
+    });
+  }
+
+  /* ================= 45: supplier price comparison ================= */
+  V.reports.t_suppliers = function () {
+    var by = {};
+    (DB().pos || []).forEach(function (po) {
+      (po.lines || []).forEach(function (l) {
+        var o = by[l.pid] || (by[l.pid] = {}), e = o[po.sup];
+        if (!e || po.ts > e.ts) o[po.sup] = { c: l.cost, ts: po.ts };
+      });
+    });
+    var rows = [], save = 0;
+    Object.keys(by).forEach(function (pid) {
+      var p = SM.prod(pid); if (!p) return;
+      var sups = Object.keys(by[pid]).map(function (k) { return { sup: k, c: by[pid][k].c, ts: by[pid][k].ts }; }).filter(function (x) { return x.c > 0; });
+      if (sups.length < 2) return;
+      sups.sort(function (a, b) { return a.c - b.c; });
+      var lo = sups[0], hi = sups[sups.length - 1], d = hi.c - lo.c;
+      save += d;
+      rows.push({ p: p, lo: lo, hi: hi, d: d, n: sups.length });
+    });
+    rows.sort(function (x, y) { return y.d - x.d; });
+    return '<div class="kpis">' + kpi(A('أصناف لها أكتر من مورد', 'Items with 2+ suppliers'), num(rows.length)) +
+      kpi(A('فرق السعر الكلي', 'Total price gap'), money(SM.r2(save)), A('على الوحدة', 'per unit'), save ? 'warn' : '') +
+      kpi(A('أكبر فرق', 'Biggest gap'), rows.length ? pname(rows[0].p) : '-', rows.length ? money(rows[0].d) : '') +
+      kpi(A('موردين متسجلين', 'Suppliers'), num((DB().suppliers || []).length)) + '</div>' +
+      '<div class="card"><div class="cardhead"><h3>' + A('مين أرخص في كل صنف', 'Who is cheapest per item') + '</h3></div>' +
+      table([{ h: t('product') }, { h: A('موردين', 'Suppliers'), c: 'n' }, { h: A('الأرخص', 'Cheapest') }, { h: A('الأغلى', 'Dearest') }, { h: A('الفرق', 'Gap'), c: 'n' }, { h: '%', c: 'n' }],
+        rows.slice(0, 50).map(function (x) {
+          return ['<b>' + pname(x.p) + '</b>', num(x.n), esc(supNameOf(x.lo.sup)) + '<div class="sub">' + money(x.lo.c) + '</div>', esc(supNameOf(x.hi.sup)) + '<div class="sub">' + money(x.hi.c) + '</div>', '<b class="neg">' + money(x.d) + '</b>', x.lo.c ? pct(x.d / x.lo.c * 100) : '-'];
+        }), { empty: A('لسه مفيش صنف اتشرا من أكتر من مورد', 'No item bought from two suppliers yet') }) +
+      '<p class="hint">' + A('الفرق محسوب على آخر سعر شراء من كل مورد. كل ما تشتري من الأرخص تكسب الفرق ده.', 'Gap uses the last purchase price from each supplier.') + '</p></div>';
+  };
+  function supNameOf(id) { var s = SM.find('suppliers', id); return s ? L(s.name) : A('بدون مورد', 'no supplier'); }
+
+  /* ================= 49: substitute suggestion ================= */
+  function subCard() {
+    var low = DB().products.filter(function (p) { return p.active !== false && SM.isLow(p); });
+    var rows = low.map(function (p) {
+      var alt = DB().products.filter(function (q) { return q.id !== p.id && q.active !== false && q.cat === p.cat && !SM.isLow(q) && SM.stockTotal(q.id) > 0; })
+        .sort(function (a, b) { return SM.stockTotal(b.id) - SM.stockTotal(a.id); })[0];
+      return { p: p, alt: alt };
+    });
+    return '<div class="card"><div class="cardhead"><h3>' + A('بدائل للأصناف الناقصة', 'Substitutes for low items') + '</h3>' + badge(num(rows.filter(function (r) { return r.alt; }).length), 'warn') + '</div>' +
+      '<p class="hint">' + A('لو الصنف خلص، اقترح على العميل الصنف ده من نفس القسم بدل ما يخرج من غير حاجة.', 'When an item runs out, offer the customer this in-stock item from the same category.') + '</p>' +
+      table([{ h: A('الصنف الناقص', 'Low item') }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: A('البديل المقترح', 'Suggested substitute') }, { h: A('مخزونه', 'In stock'), c: 'n' }],
+        rows.slice(0, 25).map(function (r) {
+          return ['<b>' + pname(r.p) + '</b>', qtyS(SM.stockTotal(r.p.id)), r.alt ? '<b class="pos">' + pname(r.alt) + '</b>' : A('مفيش بديل متاح', 'no substitute'), r.alt ? qtyS(SM.stockTotal(r.alt.id)) : '-'];
+        }), { empty: A('كل الأصناف مخزونها تمام', 'Everything is in stock') }) + '</div>';
+  }
+
+  /* ================= 103: offline banner ================= */
+  function netBanner() {
+    var d = document.getElementById('x3net');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'x3net';
+      d.style.cssText = 'position:fixed;bottom:14px;inset-inline-start:14px;z-index:9999;background:#b3261e;color:#fff;padding:10px 14px;border-radius:12px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);max-width:320px';
+      document.body.appendChild(d);
+    }
+    d.textContent = A('النت قطع — البيع شغال عادي، وأول ما يرجع هيتم المزامنة لوحدها.', 'Offline — selling still works. It will sync as soon as the connection is back.');
+    d.style.display = navigator.onLine ? 'none' : 'block';
+  }
+  window.addEventListener('online', netBanner);
+  window.addEventListener('offline', netBanner);
+
+  /* ================= 102: Latin or Arabic digits ================= */
+  var ARD = '٠١٢٣٤٥٦٧٨٩';
+  function wantLatin() { return DB().settings.digits === 'en'; }
+  function toLat(v) { return wantLatin() ? String(v).replace(/[٠-٩]/g, function (c) { return String(ARD.indexOf(c)); }) : v; }
+  var oNum = SM.num, oMoney = SM.money, oMTxt = SM.moneyTxt, oPct = SM.pct, oDateF = SM.dateF, oTimeF = SM.timeF, oDtF = SM.dtF;
+  SM.num = function () { return toLat(oNum.apply(null, arguments)); };
+  SM.money = function () { return toLat(oMoney.apply(null, arguments)); };
+  SM.moneyTxt = function () { return toLat(oMTxt.apply(null, arguments)); };
+  SM.pct = function () { return toLat(oPct.apply(null, arguments)); };
+  SM.dateF = function () { return toLat(oDateF.apply(null, arguments)); };
+  SM.timeF = function () { return toLat(oTimeF.apply(null, arguments)); };
+  SM.dtF = function () { return toLat(oDtF.apply(null, arguments)); };
+  function digitsCard() {
+    var d = DB().settings.digits === 'en' ? 'en' : 'ar';
+    return '<div class="card"><div class="cardhead"><h3>' + A('شكل الأرقام', 'Number format') + '</h3></div>' +
+      '<p class="hint">' + A('اختار أرقام عربي (١٢٣) أو إنجليزي (123) في كل السيستم والفواتير.', 'Choose Arabic-Indic (١٢٣) or Latin (123) digits everywhere.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الأرقام', 'Digits') + '</span><select id="dg_v">' +
+      '<option value="ar"' + (d === 'ar' ? ' selected' : '') + '>' + A('عربي ١٢٣', 'Arabic ١٢٣') + '</option>' +
+      '<option value="en"' + (d === 'en' ? ' selected' : '') + '>English 123</option></select></label>' +
+      '<button class="btn pri" data-x3="dgsave">' + t('save') + '</button></div></div>';
+  }
+
+  /* wire the new cards into the existing views */
+  var oldCust2 = V.customers.render;
+  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard(); };
+  var oldSales2 = V.sales.render;
+  V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard(); };
+  var oldInv3 = V.inventory.render;
+  V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard(); };
+  var oldDash2 = V.dash.render;
+  V.dash.render = function () { return oldDash2.apply(this, arguments) + digitsCard(); };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3]') : null;
+    if (!b) return;
+    var act = b.getAttribute('data-x3'), id = b.getAttribute('data-id');
+    if (act === 'rpt') { var s = SM.find('sales', id); if (s) reprintSale(s); e.preventDefault(); return; }
+    if (act === 'ccard') { var c = SM.find('customers', id); if (c) printCustCard(c); e.preventDefault(); return; }
+    if (act === 'cinv') { var c2 = SM.find('customers', id); if (c2) custInvoices(c2); e.preventDefault(); return; }
+    if (act === 'dgsave') {
+      var el = document.getElementById('dg_v'); if (!el) return;
+      DB().settings.digits = el.value === 'en' ? 'en' : 'ar'; SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
+  });
+  setTimeout(netBanner, 1200);
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 3, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

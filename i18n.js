@@ -1389,6 +1389,114 @@ SM.D = {
 "خصم {0} %",
 "{0} discount %"
 ],
+"nav_offers": [
+"العروض",
+"Offers"
+],
+"offers_sub": [
+"خصومات مؤقتة على صنف أو على الفاتورة بتاريخ بداية ونهاية",
+"Temporary discounts on an item or the whole invoice, with start and end dates"
+],
+"offer_word": [
+"عرض",
+"offer"
+],
+"of_new": [
+"عرض جديد",
+"New offer"
+],
+"of_live": [
+"عروض شغالة دلوقتي",
+"Offers running now"
+],
+"of_total": [
+"من {0} عرض",
+"of {0} offers"
+],
+"of_name": [
+"اسم العرض",
+"Offer name"
+],
+"of_target": [
+"على إيه",
+"Applies to"
+],
+"of_value": [
+"الخصم",
+"Discount"
+],
+"of_st_live": [
+"شغال",
+"Running"
+],
+"of_st_soon": [
+"لسه هيبدأ",
+"Not started"
+],
+"of_st_ended": [
+"خلص",
+"Ended"
+],
+"of_st_off": [
+"موقوف",
+"Paused"
+],
+"of_on_invoice": [
+"الفاتورة كلها",
+"Whole invoice"
+],
+"of_on_item": [
+"صنف معين",
+"One item"
+],
+"of_min": [
+"الحد الأدنى للفاتورة",
+"Invoice minimum"
+],
+"of_min_hint": [
+"الخصم بيشتغل لو إجمالي الفاتورة وصل للمبلغ ده",
+"Applies when the invoice reaches this amount"
+],
+"of_scope": [
+"العرض على",
+"Offer on"
+],
+"of_type": [
+"نوع الخصم",
+"Discount type"
+],
+"of_pct": [
+"نسبة %",
+"Percent %"
+],
+"of_amt": [
+"مبلغ ثابت",
+"Fixed amount"
+],
+"of_pause": [
+"إيقاف",
+"Pause"
+],
+"of_resume": [
+"تشغيل",
+"Resume"
+],
+"of_del_confirm": [
+"تمسح العرض ده؟",
+"Delete this offer?"
+],
+"of_err_value": [
+"اكتب قيمة خصم صح (النسبة متزيدش عن ١٠٠)",
+"Enter a valid discount (percent up to 100)"
+],
+"of_err_dates": [
+"تاريخ النهاية قبل البداية",
+"End date is before the start"
+],
+"of_hint": [
+"العرض بيتطبق لوحده في الكاشير بين تاريخ البداية والنهاية، وبعد النهاية السعر بيرجع طبيعي. خصم الكاشير اليدوي بيلغي عرض الفاتورة.",
+"An offer applies by itself at the POS between its start and end dates; after the end date the price returns to normal. A manual cashier discount replaces an invoice offer."
+],
 "pay_state_paid": [
 "مدفوعة بالكامل",
 "Fully paid"

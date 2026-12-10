@@ -32,6 +32,7 @@
   }
   SM.num = function (n, dec) { n = +n || 0; if (dec == null) dec = (Math.abs(n % 1) < 1e-9) ? 0 : (Math.abs(n * 10 % 1) < 1e-9 ? 1 : (Math.abs(n * 100 % 1) < 1e-9 ? 2 : 3)); return nf(dec).format(n); };
   SM.money = function (n) { n = +n || 0; var s = nf(2).format(Math.abs(n)); s = (n < 0 ? '-' : '') + s; return '<bdi class="mny">' + (SM.isAr() ? s + ' ج.م' : 'EGP ' + s) + '</bdi>'; };
+  SM.moneyTxt = function (n) { n = +n || 0; var s = nf(2).format(Math.abs(n)); s = (n < 0 ? '-' : '') + s; return SM.isAr() ? s + ' ج.م' : 'EGP ' + s; };
   SM.moneyTxt = function (n) { n = +n || 0; var s = (n < 0 ? '-' : '') + nf(2).format(Math.abs(n)); return SM.isAr() ? s + ' ج.م' : 'EGP ' + s; };
   SM.pct = function (n) { return nf(0).format(+n || 0) + '%'; };
   function loc() { return SM.isAr() ? 'ar-EG' : 'en-GB'; }
@@ -489,6 +490,7 @@
       { id: 'st3', name: ['كريم فؤاد', 'Karim Fouad'], role: 'supervisor', pin: '3333', active: true, perm: {} }
     ];
     if (!d.seq.staff) d.seq.staff = d.staff.length;
+    if (d.settings.ownerWa == null) d.settings.ownerWa = '';
     d.staff.forEach(function (s) { if (!s.perm) s.perm = SM.rolePreset(s.role); if (s.active == null) s.active = true; });
     if (!d.settings.staffId || !SM.staffById(d.settings.staffId)) d.settings.staffId = (d.staff[0] || {}).id || '';
   };

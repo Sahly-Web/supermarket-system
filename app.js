@@ -125,7 +125,9 @@
     rows.forEach(function (r) {
       h += '<tr' + (r.attr ? ' ' + r.attr : '') + (r.cls ? ' class="' + r.cls + '"' : '') + '>' + r.map(function (c, i) {
         var col = cols[i] || {};
-        return '<td class="' + (col.c || '') + '" data-label="' + esc((col.h || '').replace(/<[^>]*>/g, '')) + '">' + c + '</td>';
+        var v = c == null ? '' : String(c);
+        if (col.c === 'n' && v && !/^(<span class="sub">)?—/.test(v) && !/class="(bdg|chip|sub)/.test(v) && !/<(button|input|select|a )/.test(v)) v = '<span class="nv">' + v + '</span>';
+        return '<td class="' + (col.c || '') + '" data-label="' + esc((col.h || '').replace(/<[^>]*>/g, '')) + '">' + v + '</td>';
       }).join('') + '</tr>';
     });
     return h + '</tbody></table></div>';
@@ -168,7 +170,7 @@
   function readNum(el, dflt) { var v = parseFloat(digitsToLatin(el && el.value).replace(',', '.')); return isFinite(v) ? v : (dflt == null ? 0 : dflt); }
 
   /* ---------- shell ---------- */
-  var NAV = [['pos', 'nav_pos'], ['dash', 'nav_dash'], ['products', 'nav_products'], ['inventory', 'nav_inventory'], ['waste', 'nav_waste'], ['stocktake', 'nav_stocktake'], ['purchases', 'nav_purchases'], ['suppliers', 'nav_suppliers'], ['customers', 'nav_customers'], ['sales', 'nav_sales'], ['shifts', 'nav_shifts'], ['reports', 'nav_reports'], ['labels', 'nav_labels'], ['settings', 'nav_settings']];
+  var NAV = [['pos', 'nav_pos'], ['dash', 'nav_dash'], ['products', 'nav_products'], ['inventory', 'nav_inventory'], ['expiry', 'nav_expiry'], ['waste', 'nav_waste'], ['stocktake', 'nav_stocktake'], ['purchases', 'nav_purchases'], ['suppliers', 'nav_suppliers'], ['customers', 'nav_customers'], ['sales', 'nav_sales'], ['shifts', 'nav_shifts'], ['reports', 'nav_reports'], ['labels', 'nav_labels'], ['settings', 'nav_settings']];
   function renderShell() {
     var ar = SM.isAr();
     document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr';
@@ -459,7 +461,7 @@
       field(t('name_ar'), '<input id="f_n0" value="' + esc(p.name[0]) + '" lang="ar" dir="rtl">') + field(t('name_en'), '<input id="f_n1" value="' + esc(p.name[1]) + '" lang="en" dir="ltr">') +
       field(t('category'), '<select id="f_cat">' + catOpts(p.cat) + '</select>') + field(t('unit'), '<select id="f_unit">' + opts([['pc', t('unit_pc')], ['kg', t('unit_kg')]], p.unit) + '</select>') +
       field(t('cost'), '<input id="f_cost" type="number" step="0.01" min="0" value="' + p.cost + '">') + field(t('price'), '<input id="f_price" type="number" step="0.01" min="0" value="' + p.price + '">') +
-      field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') +
+      field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') + field(t('exp_date'), '<input id="f_exp" type="date" value="' + esc(p.exp || '') + '">', '', t('exp_date_hint')) +
       (isNew ? field(t('open_floor'), '<input id="f_sf" type="number" step="any" min="0" value="0">') + field(t('open_room'), '<input id="f_sr" type="number" step="any" min="0" value="0">') : '') +
       '<label class="chk full"><input id="f_tax" type="checkbox"' + (p.tax ? ' checked' : '') + '> ' + t('taxable', num(db.settings.vat) + '%') + '</label>' +
       '<label class="chk full"><input id="f_act" type="checkbox"' + (p.active ? ' checked' : '') + '> ' + t('active_sell') + '</label></div><div class="formerr" id="ferr" role="alert"></div>';
@@ -487,7 +489,7 @@
       var dup = SM.byCode(code); if (dup && dup !== p) return err(t('err_code_dup', L(dup.name)), '#f_code');
       if (!n0 && !n1) return err(t('err_name'), '#f_n0'); if (!n0) n0 = n1; if (!n1) n1 = n0;
       var price = readNum($('#f_price')), cost = readNum($('#f_cost')); if (price <= 0) return err(t('err_price'), '#f_price');
-      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, minF: readNum($('#f_minF')), minR: readNum($('#f_minR')), sup: $('#f_sup').value, active: $('#f_act').checked };
+      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, minF: readNum($('#f_minF')), minR: readNum($('#f_minR')), sup: $('#f_sup').value, exp: ($('#f_exp') ? $('#f_exp').value : ''), active: $('#f_act').checked };
       o.min = Math.max(o.minF, o.minR);
       function commit() {
         if (isNew) {
@@ -1277,6 +1279,7 @@
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('last_14') + '</h3></div>' + barChart(wk.byDay, 14) + '</div><div class="card"><div class="cardhead"><h3>' + t('shift_now') + '</h3></div>' + (sh ? '<p>' + badge(t('shift_open'), 'ok') + ' ' + esc(L(sh.cashier)) + ' · ' + esc(SM.timeF(sh.openedAt)) + '</p><p>' + t('expected_cash') + ': <b>' + money(SM.shiftTotals(sh).expected) + '</b></p><a class="btn ghost sm" href="#/shifts">' + t('nav_shifts') + '</a>' : '<p>' + badge(t('shift_closed_chip'), 'warn') + '</p><a class="btn pri sm" href="#/shifts">' + t('open_shift') + '</a>') + '</div></div>' +
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3><a href="#/inventory" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }], low.slice(0, 7).map(function (p) { return [pname(p), '<b class="' + (SM.stock(p.id, 'floor') <= SM.thr(p, 'floor') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'floor')) + '</b>', '<b class="' + (SM.stock(p.id, 'room') <= SM.thr(p, 'room') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'room')) + '</b>', stockBadge(p)]; }), { empty: t('all_good') }) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('top_products') + ' <small>(' + t('last_14') + ')</small></h3></div>' + table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('revenue'), c: 'n' }], top.map(function (x) { var p = SM.prod(x[0]); return [p ? pname(p) : '-', qtyS(x[1].qty), money(x[1].rev)]; })) + '</div></div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('exp_card') + '</h3><a href="#/expiry" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('exp_date') }, { h: t('days_left'), c: 'n' }, { h: t('status') }], expList().filter(function (x) { return x.d <= 30; }).slice(0, 6).map(function (x) { return [pname(x.p), '<span class="cd">' + esc(x.p.exp) + '</span>', '<b class="' + (x.d < 0 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>', expBadge(x.d)]; }), { empty: t('exp_none') }) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('recent_sales') + '</h3><a href="#/sales" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('invoice') }, { h: t('date') }, { h: t('customer') }, { h: t('total'), c: 'n' }, { h: t('payment') }], db.sales.slice(-6).reverse().map(function (s) { return ['<b class="ltr">' + esc(s.no) + '</b>', esc(SM.dtF(s.ts)), custName(s.cust), money(s.total), Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(payLabel).join(' + ')]; })) + '</div>';
     }
   };
@@ -1381,6 +1384,59 @@
   };
 
   /* ================= WASTE / DAMAGED & EXPIRED (توالف) ================= */
+  function expBadge(d) {
+    if (d === null) return '';
+    if (d < 0) return badge(t('exp_expired'), 'danger');
+    if (d <= 7) return badge(t('exp_soon'), 'warn');
+    if (d <= 30) return badge(t('exp_near'), '');
+    return badge(t('exp_ok'), 'ok');
+  }
+  function expList() {
+    return db.products.filter(function (p) { return p.active && p.exp; })
+      .map(function (p) { return { p: p, d: SM.expDays(p) }; })
+      .filter(function (x) { return x.d !== null; })
+      .sort(function (a, b) { return a.d - b.d; });
+  }
+  V.expiry = {
+    render: function () {
+      S.ex = S.ex || '30';
+      var all = expList();
+      var list = all.filter(function (x) {
+        if (S.ex === 'expired') return x.d < 0;
+        if (S.ex === 'all') return true;
+        return x.d <= +S.ex;
+      });
+      var expired = all.filter(function (x) { return x.d < 0; }).length;
+      var soon = all.filter(function (x) { return x.d >= 0 && x.d <= 7; }).length;
+      var chips = '<div class="chips" role="group" aria-label="' + esc(t('exp_window')) + '">' +
+        [['7', t('exp_7')], ['30', t('exp_30')], ['90', t('exp_90')], ['expired', t('exp_expired')], ['all', t('exp_all')]].map(function (k) {
+          return '<button class="chip' + (S.ex === k[0] ? ' on' : '') + '" data-ex="' + k[0] + '">' + k[1] + '</button>';
+        }).join('') + '</div>';
+      var rows = list.map(function (x) {
+        var p = x.p;
+        return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>',
+          qtyS(SM.stock(p.id, 'floor')), qtyS(SM.stock(p.id, 'room')),
+          '<span class="cd">' + esc(p.exp) + '</span>',
+          '<b class="' + (x.d < 0 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>',
+          expBadge(x.d)];
+      });
+      return head('nav_expiry', 'exp_sub', '<button class="btn ghost" data-act="exp">' + ic('download') + t('export_csv') + '</button>') +
+        ((expired || soon) ? '<div class="alertbar">' + ic('alert') + '<span>' + t('exp_alert', num(expired), num(soon)) + '</span></div>' : '') +
+        chips + '<div class="card">' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('exp_date') }, { h: t('days_left'), c: 'n' }, { h: t('status') }], rows, { empty: t('exp_none') }) + '</div>';
+    },
+    bind: function (m) {
+      m.addEventListener('click', function (e) {
+        var c = e.target.closest('[data-ex]');
+        if (c) { S.ex = c.dataset.ex; rerender(); return; }
+        var b = e.target.closest('[data-act]');
+        if (!b || b.dataset.act !== 'exp') return;
+        var out = [['code', 'name', 'category', 'expiry', 'days_left', 'floor', 'room']];
+        expList().forEach(function (x) { var p = x.p; out.push([p.code, L(p.name), p.cat, p.exp, x.d, SM.stock(p.id, 'floor'), SM.stock(p.id, 'room')]); });
+        SM.download('expiry.csv', SM.csv(out));
+      });
+    }
+  };
+
   V.waste = {
     render: function () {
       S.rk = S.rk || '30';

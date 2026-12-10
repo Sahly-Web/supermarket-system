@@ -192,10 +192,10 @@
 
   SM.seed = function () {
     var R = rng(20261209), now = Date.now(), i, j;
-    var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [] };
+    var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0, cd: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [], credits: [] };
     d.settings = { name: ['سوبر ماركت سهلي', 'Sahly Supermarket'], addr: ['١٢ شارع التحرير، الجيزة', '12 Tahrir St., Giza'], phone: '0233333333', taxNo: '000-000-000', vat: 14, footer: ['شكراً لزيارتكم — الفاتورة دي تجريبية', 'Thank you for shopping with us — demo receipt'], posLoc: 'floor', sound: true, cashier: ['أحمد حسن', 'Ahmed Hassan'], fmt: 't80', lowDefault: 10, lblSize: '50x30' };
     for (i = 0; i < SUP.length; i++) d.suppliers.push({ id: 's' + (++d.seq.sup), name: [SUP[i][0], SUP[i][1]], phone: SUP[i][2], balance: 0, note: '' });
-    for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, note: '' });
+    for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, bal: 0, ledger: [], note: '' });
     for (i = 0; i < P.length; i++) {
       var p = P[i], id = 'p' + (++d.seq.prod), code = SM.ean13('622' + String(100000000 + (i + 1) * 7351).slice(-9));
       d.products.push({ id: id, code: code, name: [p[0], p[1]], cat: p[2], unit: p[3], cost: p[4], price: p[5], tax: !!p[6], min: p[9], minF: Math.max(2, Math.round(p[9] * 0.5)), minR: Math.max(4, p[9]), sup: 's' + (SUPCAT[p[2]] + 1), active: true });
@@ -234,6 +234,14 @@
       }
     }
     d.sales.sort(function (a, b) { return a.ts - b.ts; });
+    /* ---------- customer credit (آجل) seeded demo ---------- */
+    function seedCredit(cu, amt, daysAgo, ref) { cu.bal = SM.r2((cu.bal || 0) + amt); cu.ledger.push({ ts: now - daysAgo * 86400e3, type: 'sale', amt: amt, ref: ref, shift: null }); }
+    seedCredit(d.customers[1], 240, 4, 'INV-' + (d.seq.sale - 40));
+    seedCredit(d.customers[3], 75, 2, 'INV-' + (d.seq.sale - 12));
+    d.customers[1].ledger.push({ ts: now - 3 * 86400e3, type: 'pay', amt: -60, ref: '', shift: null });
+    d.customers[1].bal = SM.r2(d.customers[1].bal - 60);
+    d.credits.push({ id: 'cd' + (++d.seq.cd), name: 'عم صابر البواب', phone: '', amt: 60, note: 'خبز ولبن على الحساب', ts: now - 3 * 86400e3, paid: false, paidAt: null });
+    d.credits.push({ id: 'cd' + (++d.seq.cd), name: 'أ. هالة — مدرسة النور', phone: '01000000000', amt: 180, note: 'طلب توصيل للمدرسة', ts: now - 86400e3, paid: false, paidAt: null });
     /* ---------- 14 days of stock movement: shelf and store room kept apart ---------- */
     var DAYMS = 86400e3, H0 = now - 14 * DAYMS, ledger = [];
     function addMv(pid, loc, ts, qty, type, ref) { if (!qty) return; ledger.push({ pid: pid, loc: loc, ts: ts, qty: SM.r3(qty), type: type, ref: ref || '', note: '' }); }
@@ -353,7 +361,10 @@
           if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14);
           if (!db.expSeeded) { SM.seedExp(db); db.expSeeded = true; }
           if (!db.deadSeeded) { SM.seedDead(db); db.deadSeeded = true; }
-          if (!db.packSeeded) { SM.seedPacks(db); db.packSeeded = true; } } } } catch (e) { db = null; }
+          if (!db.packSeeded) { SM.seedPacks(db); db.packSeeded = true; }
+          if (!db.credits) db.credits = [];
+          if (!db.seq.cd) db.seq.cd = 0;
+          db.customers.forEach(function (c) { if (c.bal == null) c.bal = 0; if (!c.ledger) c.ledger = []; }); } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };
@@ -469,7 +480,7 @@
 
   /* aggregate sales + returns in a time range -> {revenue,orders,profit,tax,lines:{pid:{qty,rev,profit}},days:{key:rev},pay:{},cat:{}} */
   SM.agg = function (from, to) {
-    var o = { revenue: 0, orders: 0, profit: 0, tax: 0, cost: 0, items: 0, byProd: {}, byDay: {}, byCat: {}, pay: { cash: 0, card: 0, wallet: 0 }, refunds: 0, disc: 0, byHour: {}, byDayProfit: {}, byDayCost: {}, waste: 0, wasteQty: 0, gross: 0, byReason: {} };
+    var o = { revenue: 0, orders: 0, profit: 0, tax: 0, cost: 0, items: 0, byProd: {}, byDay: {}, byCat: {}, pay: { cash: 0, card: 0, wallet: 0, instapay: 0 }, refunds: 0, disc: 0, byHour: {}, byDayProfit: {}, byDayCost: {}, waste: 0, wasteQty: 0, gross: 0, byReason: {} };
     function addLine(l, sign, ts) {
       var rev = (l.amt - l.tax) * sign, cost = l.cost * l.qty * sign, pr = SM.prod(l.pid);
       var b = o.byProd[l.pid] || (o.byProd[l.pid] = { qty: 0, rev: 0, profit: 0, gross: 0 });
@@ -507,12 +518,12 @@
   /* shift maths */
   SM.openShift = function () { for (var i = db.shifts.length - 1; i >= 0; i--) if (!db.shifts[i].closedAt) return db.shifts[i]; return null; };
   SM.shiftTotals = function (sh) {
-    var t = { cash: 0, card: 0, wallet: 0, sales: 0, orders: 0, refCash: 0, refTotal: 0, cin: 0, cout: 0, disc: 0 };
-    db.sales.forEach(function (s) { if (s.shift !== sh.id) return; t.orders++; t.sales += s.total; t.disc += s.cd || 0; t.cash += (s.pay.cash || 0) - (s.change || 0); t.card += s.pay.card || 0; t.wallet += s.pay.wallet || 0; });
+    var t = { walletBy: {}, instapay: 0, cash: 0, card: 0, wallet: 0, credit: 0, sales: 0, orders: 0, refCash: 0, refTotal: 0, cin: 0, cout: 0, disc: 0 };
+    db.sales.forEach(function (s) { if (s.shift !== sh.id) return; t.orders++; t.sales += s.total; t.disc += s.cd || 0; t.cash += (s.pay.cash || 0) - (s.change || 0); t.card += s.pay.card || 0; t.wallet += s.pay.wallet || 0; if (s.pay.wallet) { var wk = s.walletTo || '—'; t.walletBy[wk] = SM.r2((t.walletBy[wk] || 0) + s.pay.wallet); } t.instapay += s.pay.instapay || 0; t.credit += s.pay.credit || 0; });
     db.returns.forEach(function (r) { if (r.shift !== sh.id) return; t.refTotal += r.refund; if (r.method === 'cash') t.refCash += r.refund; });
     db.cashmoves.forEach(function (c) { if (c.shift !== sh.id) return; if (c.amount > 0) t.cin += c.amount; else t.cout += -c.amount; });
     t.expected = SM.r2(sh.opening + t.cash - t.refCash + t.cin - t.cout);
-    ['cash', 'card', 'wallet', 'sales', 'refCash', 'refTotal', 'cin', 'cout', 'disc'].forEach(function (k) { t[k] = SM.r2(t[k]); });
+    ['cash', 'card', 'wallet', 'instapay', 'credit', 'sales', 'refCash', 'refTotal', 'cin', 'cout', 'disc'].forEach(function (k) { t[k] = SM.r2(t[k]); });
     return t;
   };
 

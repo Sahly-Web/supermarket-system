@@ -2964,5 +2964,69 @@ SM.D = {
 "au_drawer": [
 "فتح الدرج",
 "Drawer opened"
+],
+"sup_stmt": [
+"كشف حساب المورد",
+"Supplier statement"
+],
+"sup_po_count": [
+"أوامر الشراء",
+"Purchase orders"
+],
+"sup_paid_total": [
+"إجمالي المدفوع",
+"Total paid"
+],
+"sup_row_po": [
+"أمر شراء",
+"Purchase order"
+],
+"sup_row_ret": [
+"مرتجع للمورد",
+"Return to supplier"
+],
+"sup_row_pay": [
+"دفعة",
+"Payment"
+],
+"shop_list": [
+"قائمة تسوق",
+"Shopping list"
+],
+"shop_wa": [
+"ابعت على واتساب",
+"Send on WhatsApp"
+],
+"shop_head": [
+"🛒 قائمة تسوق {0} — {1}",
+"🛒 Shopping list {0} — {1}"
+],
+"shop_empty": [
+"مفيش أصناف ناقصة دلوقتي، كل حاجة فوق الحد الأدنى.",
+"Nothing is short right now, every item is above its minimum."
+],
+"shop_foot": [
+"— الكميات المقترحة حسب اللي بيتباع فعلاً.",
+"— suggested quantities follow what actually sells."
+],
+"shop_count": [
+"عدد الأصناف",
+"Items"
+],
+"min_level": [
+"الحد الأدنى",
+"Minimum"
+],
+"suggest_qty": [
+"الكمية المقترحة",
+"Suggested qty"
+],
+"on_hand": [
+"الموجود",
+"On hand"
+],
+"au_sup_pay": [
+"دفعة لمورد",
+"Supplier payment"
 ]
 };

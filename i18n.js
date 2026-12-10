@@ -3196,5 +3196,117 @@ SM.D = {
 "au_branch_del": [
 "حذف فرع",
 "Branch deleted"
+],
+"rep_cmp": [
+"مقارنة",
+"Compare"
+],
+"expenses": [
+"المصاريف",
+"Expenses"
+],
+"expense_add": [
+"إضافة مصروف",
+"Add expense"
+],
+"expense_cat": [
+"نوع المصروف",
+"Expense type"
+],
+"expense_amt": [
+"المبلغ",
+"Amount"
+],
+"expense_saved": [
+"المصروف اتسجل",
+"Expense saved"
+],
+"expenses_none": [
+"مفيش مصاريف مسجلة في الفترة دي",
+"No expenses in this period"
+],
+"expense_n": [
+"مصروف",
+"expenses"
+],
+"exp_del_confirm": [
+"تحذف المصروف؟",
+"Delete this expense?"
+],
+"exp_rent": [
+"إيجار",
+"Rent"
+],
+"exp_power": [
+"كهربا ومياه",
+"Power & water"
+],
+"exp_buffet": [
+"بوفيه",
+"Staff buffet"
+],
+"exp_daily": [
+"مصاريف يومية",
+"Daily expenses"
+],
+"exp_other": [
+"مصاريف تانية",
+"Other expenses"
+],
+"net_after_exp": [
+"الصافي بعد المصاريف",
+"Net after expenses"
+],
+"avg_cost": [
+"متوسط التكلفة",
+"Average cost"
+],
+"cost_basis_avg": [
+"بمتوسط سعر الشراء",
+"at average purchase cost"
+],
+"cmp_hint": [
+"بتقارن الفترة اللي مختارها بالفترة اللي قبلها بنفس الطول، والنهاردة بنفس اليوم من الأسبوع اللي فات.",
+"This compares the period you picked with the same-length period before it, and today with the same weekday last week."
+],
+"cmp_vs_prev": [
+"مقارنة بالفترة اللي قبلها",
+"Against the previous period"
+],
+"cmp_vs_lw": [
+"النهاردة مقابل نفس اليوم الأسبوع اللي فات",
+"Today vs the same weekday last week"
+],
+"cmp_now": [
+"الفترة الحالية",
+"This period"
+],
+"cmp_prev": [
+"الفترة السابقة",
+"Previous period"
+],
+"cmp_lw_day": [
+"نفس اليوم الأسبوع اللي فات",
+"Same weekday last week"
+],
+"cmp_change": [
+"التغيير",
+"Change"
+],
+"cmp_periods": [
+"الفترتين اللي بتتقارن",
+"The two periods compared"
+],
+"today": [
+"النهاردة",
+"Today"
+],
+"au_expense": [
+"مصروف",
+"Expense"
+],
+"au_expense_del": [
+"حذف مصروف",
+"Expense deleted"
 ]
 };

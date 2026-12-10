@@ -2924,5 +2924,45 @@ SM.D = {
 "au_void": [
 "مرتجع",
 "Return"
+],
+"doc_tax_invoice": [
+"فاتورة ضريبية",
+"Tax invoice"
+],
+"drawer_btn": [
+"الدرج",
+"Drawer"
+],
+"drawer_title": [
+"فتح درج الكاش",
+"Open cash drawer"
+],
+"drawer_hint": [
+"فتح الدرج بيتم عن طريق طابعة الإيصالات. لو الطابعة مضبوطة تفتح الدرج مع الطباعة، الضغط هنا يفتحه.",
+"The drawer is opened by the receipt printer. If the printer is set to kick the drawer on print, this button opens it."
+],
+"drawer_slip": [
+"ده أمر طباعة صغير لطابعة الإيصالات بتفتح الدرج. مفيش مبالغ فيه.",
+"This is a small print job for the receipt printer that kicks the drawer. No amounts on it."
+],
+"wa_send": [
+"واتساب العميل",
+"WhatsApp"
+],
+"wa_need_phone": [
+"الفاتورة مش مربوطة بعميل ليه رقم موبايل. اختار عميل الأول عشان تبعتله الفاتورة.",
+"This invoice is not linked to a customer with a phone number. Pick a customer first to send them the invoice."
+],
+"wa_inv_head": [
+"🧾 فاتورة من {0} — رقم {1}",
+"🧾 Invoice from {0} — no. {1}"
+],
+"wa_inv_foot": [
+"شكراً لتعاملكم مع {0}. لو في أي استفسار عن الفاتورة كلمنا.",
+"Thank you for shopping at {0}. If anything about this invoice needs checking, just reply here."
+],
+"au_drawer": [
+"فتح الدرج",
+"Drawer opened"
 ]
 };

@@ -1730,7 +1730,7 @@ SM.D = {
 "Margin"
 ],
 "low_stock_items": [
-"منتجات منخفضة",
+"أصناف ناقصة",
 "Low-stock items"
 ],
 "last_14": [
@@ -2776,5 +2776,13 @@ SM.D = {
 "wl_none": [
 "مفيش أصناف وزنية مضافة",
 "No weighed items yet"
+],
+"showing_n": [
+"بيظهر {0} من {1}",
+"showing {0} of {1}"
+],
+"show_more": [
+"عرض المزيد",
+"Show more"
 ]
 };

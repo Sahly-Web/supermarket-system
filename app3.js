@@ -1296,7 +1296,11 @@
     po.due = el.value || ''; SM.save(); toast(t('saved'), 'ok'); rerender();
   }
   var oldPur14 = V.purchases.render;
-  V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard(); };
+  V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard() + transitCard(); };
+  var oldStaff3 = V.staff.render;
+  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard(); };
+  var oldShifts3 = V.shifts.render;
+  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard(); };
 
   /* ================= 129 + 131: return policy on the receipt, no-receipt returns ================= */
   function retCfg() {
@@ -1450,6 +1454,83 @@
     if (retCfg().noRecBlock) mgrAsk(A('استرجاع بدون إيصال', 'No-receipt return'), run); else run(null);
   }
 
+  /* ================= 53: goods in transit ================= */
+  function dayStart() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function etaLate(o) { if (!o.eta) return null; var d = new Date(o.eta + 'T23:59:59').getTime(); return d < Date.now() ? Math.ceil((Date.now() - d) / 86400e3) : 0; }
+  function transitCard() {
+    var rows = (DB().pos || []).filter(function (o) { return o.status !== 'received'; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+    var val = rows.reduce(function (a, o) { return a + (o.total || 0); }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('بضاعة في الطريق', 'Goods in transit') + '</h3>' + (rows.length ? badge(num(rows.length) + ' · ' + money(SM.r2(val)), 'warn') : badge(A('مفيش', 'none'), 'ok')) + '</div>' +
+      '<p class="hint">' + A('كل أمر شراء اتطلب ولسه ماوصلش. حدد يوم الاستلام المتوقع والنظام ينبهك لو عدّى.', 'Every purchase order placed and not yet received. Set the expected day and the system flags anything past it.') + '</p>' +
+      table([{ h: A('أمر الشراء', 'PO') }, { h: A('المورد', 'Supplier') }, { h: A('القيمة', 'Value'), c: 'n' }, { h: A('اتطلب', 'Ordered') }, { h: A('الاستلام المتوقع', 'Expected') }, { h: A('الحالة', 'Status') }],
+        rows.map(function (o) {
+          var late = etaLate(o);
+          return ['<b class="ltr">' + esc(o.no) + '</b>', esc(supNameOf2(o.sup)), money(o.total || 0), dts(o.ts),
+            '<input type="date" value="' + esc(o.eta || '') + '" data-x3e="' + esc(o.id) + '"> <button class="btn ghost sm" data-x3="poeta" data-id="' + esc(o.id) + '">' + t('save') + '</button>',
+            late === null ? badge(A('من غير تاريخ', 'no date'), 'warn') : (late ? badge(num(late) + ' ' + A('يوم متأخر', 'days late'), 'bad') : badge(A('في الميعاد', 'on time'), 'ok'))];
+        }), { empty: A('كل الأوامر وصلت', 'Everything has arrived') }) + '</div>';
+  }
+  function poEta(id) {
+    var po = (DB().pos || []).filter(function (o) { return o.id === id; })[0];
+    var el = document.querySelector('[data-x3e="' + id + '"]');
+    if (!po || !el) return;
+    po.eta = el.value || ''; SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
+  /* ================= 134: commission on sales ================= */
+  function commCard() {
+    var m0 = monthStart();
+    var rows = (DB().staff || []).filter(function (s) { return s.active !== false; }).map(function (s) {
+      var tot = (DB().sales || []).reduce(function (a, x) { return a + (x.status === 'void' ? 0 : (x.ts >= m0 && x.cashier === L(s.name) ? x.total : 0)); }, 0);
+      var rate = s.comm || 0;
+      return { s: s, tot: SM.r2(tot), rate: rate, comm: SM.r2(tot * rate / 100) };
+    }).sort(function (a, b) { return b.comm - a.comm; });
+    var totC = rows.reduce(function (a, r) { return a + r.comm; }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('عمولة على المبيعات', 'Commission on sales') + '</h3>' + badge(money(SM.r2(totC)) + ' ' + A('الشهر ده', 'this month'), 'ok') + '</div>' +
+      '<p class="hint">' + A('حدد نسبة لكل موظف، والنظام يحسبها من مبيعاته من أول الشهر.', 'Set a rate per staff member and the system works it out from their sales since the first of the month.') + '</p>' +
+      table([{ h: A('الموظف', 'Staff') }, { h: A('النسبة %', 'Rate %') }, { h: A('مبيعاته', 'Their sales'), c: 'n' }, { h: A('العمولة', 'Commission'), c: 'n' }, { h: '', c: 'act' }],
+        rows.map(function (r) {
+          return [esc(L(r.s.name)) + '<div class="sub">' + esc(L(SM.roleName(r.s.role))) + '</div>',
+            '<input class="qty" type="number" min="0" max="20" step="0.5" value="' + r.rate + '" data-x3k="' + esc(r.s.id) + '">',
+            money(r.tot), '<b>' + money(r.comm) + '</b>',
+            '<button class="btn ghost sm" data-x3="commsave" data-id="' + esc(r.s.id) + '">' + t('save') + '</button>'];
+        }), { empty: A('مفيش موظفين', 'No staff') }) + '</div>';
+  }
+  function commSave(id) {
+    var s = SM.staffById(id), el = document.querySelector('[data-x3k="' + id + '"]');
+    if (!s || !el) return;
+    s.comm = Math.max(0, Math.min(20, X.readNum(el))); SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
+  /* ================= 135: shift target and bonus ================= */
+  function tgtCfg() {
+    var s = DB().settings;
+    if (s.shiftTarget == null) s.shiftTarget = 5000;
+    if (s.shiftBonus == null) s.shiftBonus = 100;
+    return s;
+  }
+  function targetCard() {
+    var s = tgtCfg(), d0 = dayStart();
+    var today = (DB().sales || []).reduce(function (a, x) { return a + (x.status === 'void' ? 0 : (x.ts >= d0 ? x.total : 0)); }, 0);
+    today = SM.r2(today);
+    var pctv = s.shiftTarget ? Math.min(100, Math.round(today / s.shiftTarget * 100)) : 0;
+    var hit = s.shiftTarget && today >= s.shiftTarget;
+    return '<div class="card"><div class="cardhead"><h3>' + A('هدف اليوم والمكافأة', 'Day target and bonus') + '</h3>' + (hit ? badge(A('الهدف اتحقق', 'target hit'), 'ok') : badge(num(pctv) + '%', pctv > 60 ? 'warn' : 'bad')) + '</div>' +
+      '<p class="hint">' + A('حدد هدف مبيعات لليوم ومكافأة الفريق لو اتحقق. الشريط بيتحرك مع المبيعات.', 'Set a sales target for the day and a team bonus when it is met. The bar follows the day\'s sales.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('هدف اليوم', 'Day target') + '</span><input id="tg_v" type="number" min="0" step="100" value="' + s.shiftTarget + '"></label>' +
+      '<label class="fld"><span>' + A('المكافأة', 'Bonus') + '</span><input id="tg_b" type="number" min="0" step="10" value="' + s.shiftBonus + '"></label>' +
+      '<button class="btn pri" data-x3="tgtsave">' + t('save') + '</button></div>' +
+      '<div class="bars" role="img" aria-label="' + esc(A('تقدم اليوم', 'progress today')) + '"><div class="bar"><i style="height:' + Math.max(2, pctv) + '%"></i><span>' + esc(A('اليوم', 'Today')) + '</span></div></div>' +
+      '<p class="hint">' + A('مبيعات النهارده', 'Sales today') + ': <b>' + money(today) + '</b> ' + A('من', 'of') + ' <b>' + money(s.shiftTarget) + '</b>' +
+      (hit ? ' · ' + A('المكافأة المستحقة', 'bonus earned') + ': <b>' + money(s.shiftBonus) + '</b>' : ' · ' + A('ناقص', 'still short') + ' <b>' + money(SM.r2(Math.max(0, s.shiftTarget - today))) + '</b>') + '</p></div>';
+  }
+  function tgtSave() {
+    var s = tgtCfg();
+    s.shiftTarget = Math.max(0, X.readNum(document.getElementById('tg_v')));
+    s.shiftBonus = Math.max(0, X.readNum(document.getElementById('tg_b')));
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1492,6 +1573,9 @@
     if (act === 'excgo') { excGo(); e.preventDefault(); return; }
     if (act === 'excprint') { excPrint(id); e.preventDefault(); return; }
     if (act === 'nrgo') { nrGo(); e.preventDefault(); return; }
+    if (act === 'poeta') { poEta(id); e.preventDefault(); return; }
+    if (act === 'commsave') { commSave(id); e.preventDefault(); return; }
+    if (act === 'tgtsave') { tgtSave(); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1528,7 +1612,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 20, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 21, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

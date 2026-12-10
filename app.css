@@ -371,3 +371,9 @@ body[data-view=pos] main{padding:12px 14px 20px}
 .tbl.tfx th:nth-child(5),.tbl.tfx th:nth-child(6){width:120px}
 .tbl.tfx th:nth-child(8){width:94px}
 }
+.paystate{margin-top:10px;padding:10px 12px;border-radius:11px;border:1.5px solid var(--hair);display:flex;flex-direction:column;gap:3px;font-size:14px}
+.paystate:empty{display:none}
+.paystate.ok{background:#eafaf0;border-color:#9bd9b3}
+.paystate.warn{background:var(--warn-bg);border-color:#f1d9a6}
+.paystate.bad{background:var(--danger-bg);border-color:#f3b4b4}
+.paystate .pm{font-size:13px;color:var(--ink2)}

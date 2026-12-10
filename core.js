@@ -173,7 +173,7 @@
     for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, note: '' });
     for (i = 0; i < P.length; i++) {
       var p = P[i], id = 'p' + (++d.seq.prod), code = SM.ean13('622' + String(100000000 + (i + 1) * 7351).slice(-9));
-      d.products.push({ id: id, code: code, name: [p[0], p[1]], cat: p[2], unit: p[3], cost: p[4], price: p[5], tax: !!p[6], min: p[9], sup: 's' + (SUPCAT[p[2]] + 1), active: true });
+      d.products.push({ id: id, code: code, name: [p[0], p[1]], cat: p[2], unit: p[3], cost: p[4], price: p[5], tax: !!p[6], min: p[9], minF: Math.max(2, Math.round(p[9] * 0.5)), minR: Math.max(4, p[9]), sup: 's' + (SUPCAT[p[2]] + 1), active: true });
       d.stock[id] = { floor: p[7], room: p[8] };
     }
     /* history */
@@ -209,10 +209,56 @@
       }
     }
     d.sales.sort(function (a, b) { return a.ts - b.ts; });
-    /* opening stock movement */
-    d.products.forEach(function (pr) {
-      ['floor', 'room'].forEach(function (l) { var q = d.stock[pr.id][l]; if (q) d.moves.push({ id: 'm' + (++d.seq.mv), ts: now - 2 * 3600e3, pid: pr.id, loc: l, qty: q, type: 'opening', ref: '', note: '' }); });
+    /* ---------- 14 days of stock movement: shelf and store room kept apart ---------- */
+    var DAYMS = 86400e3, H0 = now - 14 * DAYMS, ledger = [];
+    function addMv(pid, loc, ts, qty, type, ref) { if (!qty) return; ledger.push({ pid: pid, loc: loc, ts: ts, qty: SM.r3(qty), type: type, ref: ref || '', note: '' }); }
+    d.sales.forEach(function (s) { if (s.ts < H0) return; s.lines.forEach(function (l) { addMv(l.pid, 'floor', s.ts, -l.qty, 'sale', s.no); }); });
+    d.products.forEach(function (pr, ix) {
+      var soldF = 0; ledger.forEach(function (m) { if (m.pid === pr.id && m.loc === 'floor') soldF -= m.qty; });
+      if (soldF <= 0) return;
+      var tf = Math.ceil(SM.thr(pr, 'floor') * 1.5);
+      var rq = tf + Math.round(SM.thr(pr, 'room') * 0.5);
+      addMv(pr.id, 'room', H0 + (2 + ix % 4) * DAYMS + 11 * 3600e3, rq, 'receive', 'PO-' + (100 + ix % 3));
+      var d1 = 4 + ix % 3, d2 = 9 + ix % 3, q1 = Math.max(1, Math.round(tf / 2)), q2 = Math.max(1, tf - q1);
+      addMv(pr.id, 'room', H0 + d1 * DAYMS + 9 * 3600e3, -q1, 'transfer', ''); addMv(pr.id, 'floor', H0 + d1 * DAYMS + 9 * 3600e3, q1, 'transfer', '');
+      addMv(pr.id, 'room', H0 + d2 * DAYMS + 9 * 3600e3, -q2, 'transfer', ''); addMv(pr.id, 'floor', H0 + d2 * DAYMS + 9 * 3600e3, q2, 'transfer', '');
     });
+    ledger.sort(function (a, b) { return a.ts - b.ts; });
+    var open = {};
+    d.products.forEach(function (pr) {
+      ['floor', 'room'].forEach(function (l) {
+        var pre = 0, mn = 0;
+        ledger.forEach(function (m) { if (m.pid !== pr.id || m.loc !== l) return; pre += m.qty; if (pre < mn) mn = pre; });
+        open[pr.id + '|' + l] = SM.r3(Math.ceil(-mn) + Math.ceil(SM.thr(pr, l) * 1.2) + 1);
+      });
+    });
+    /* demo shortages: some items run low on the shelf only, some in the store room only, some in both */
+    [[1, 'floor', 4], [6, 'floor', 5], [14, 'floor', 3], [22, 'floor', 6], [31, 'floor', 2], [38, 'floor', 0],
+     [3, 'room', 7], [9, 'room', 9], [18, 'room', 5], [27, 'room', 4], [40, 'room', 7],
+     [5, 'both', 2], [11, 'both', 0]].forEach(function (e, n) {
+      var pr = d.products[e[0]]; if (!pr) return;
+      var at = now - (2 + n % 5) * DAYMS + 13 * 3600e3;
+      (e[1] === 'both' ? ['floor', 'room'] : [e[1]]).forEach(function (l) {
+        var k = pr.id + '|' + l, net = 0, before = open[k], suf = 0, sufMin = 0;
+        ledger.forEach(function (m) { if (m.pid !== pr.id || m.loc !== l) return; net += m.qty; if (m.ts > at) { suf += m.qty; if (suf < sufMin) sufMin = suf; } else before += m.qty; });
+        var want = SM.r3(e[2] + (l === 'room' && e[1] === 'both' ? 3 : 0));
+        want = Math.max(want, Math.ceil(-sufMin) + 1);
+        var drop = SM.r3(Math.min(open[k] + net - want, before - want));
+        if (drop > 0) addMv(pr.id, l, at, -drop, 'stocktake', '');
+      });
+    });
+    ledger.sort(function (a, b) { return a.ts - b.ts; });
+    var run = {};
+    d.products.forEach(function (pr) { ['floor', 'room'].forEach(function (l) {
+      var k = pr.id + '|' + l; run[k] = open[k];
+      d.moves.push({ id: 'm' + (++d.seq.mv), ts: H0, pid: pr.id, loc: l, qty: open[k], type: 'opening', ref: '', note: '', bal: open[k] });
+    }); });
+    ledger.forEach(function (m) {
+      var k = m.pid + '|' + m.loc; run[k] = SM.r3(run[k] + m.qty);
+      d.moves.push({ id: 'm' + (++d.seq.mv), ts: m.ts, pid: m.pid, loc: m.loc, qty: m.qty, type: m.type, ref: m.ref, note: m.note, bal: run[k] });
+    });
+    d.moves.sort(function (a, b) { return a.ts - b.ts; });
+    d.products.forEach(function (pr) { ['floor', 'room'].forEach(function (l) { d.stock[pr.id][l] = SM.r3(run[pr.id + '|' + l]); }); });
     /* one received PO (history) and one open PO */
     var po1 = { id: 'po1', no: 'PO-' + (++d.seq.po), ts: now - 5 * 86400e3, sup: 's1', status: 'received', recvAt: now - 4 * 86400e3, loc: 'room', lines: [{ pid: 'p1', qty: 60, cost: 38 }, { pid: 'p3', qty: 120, cost: 6 }, { pid: 'p6', qty: 20, cost: 70 }], paid: 2000, note: '' };
     po1.total = SM.r2(po1.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); d.pos.push(po1);
@@ -221,17 +267,57 @@
     po2.total = SM.r2(po2.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); d.pos.push(po2);
     [['p3', 'expired', 6, 3], ['p14', 'expired', 2, 1], ['p10', 'damaged', 4, 2], ['p44', 'spoiled', 3.5, 4]].forEach(function (w, i) { var pr = SM.prod(w[0], d); d.waste.push({ id: 'w' + (i + 1), ts: now - w[3] * 86400e3, pid: w[0], qty: w[2], loc: 'floor', reason: w[1], cost: pr.cost, note: '' }); });
     d.seq.po = 102;
+    d.shortLog = SM.buildShortLog(d, 14);
     return d;
   };
 
   /* ---------- store ---------- */
   var db = null;
   SM.load = function () {
-    try { var raw = localStorage.getItem(LS_DB); if (raw) { db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else if (!db.waste) db.waste = []; } } catch (e) { db = null; }
+    try { var raw = localStorage.getItem(LS_DB); if (raw) { db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else { if (!db.waste) db.waste = [];
+          db.products.forEach(function (p) { if (p.minF == null) p.minF = Math.max(1, Math.round((p.min || 0) / 2)); if (p.minR == null) p.minR = (p.min || 0); });
+          if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14); } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };
-  SM.save = function () { try { localStorage.setItem(LS_DB, JSON.stringify(db)); } catch (e) { if (W.SM.onSaveError) W.SM.onSaveError(e); } };
+  SM.save = function () { try { SM.markShortages(); } catch (e) {} try { localStorage.setItem(LS_DB, JSON.stringify(db)); } catch (e) { if (W.SM.onSaveError) W.SM.onSaveError(e); } };
+
+  /* ---------- daily shortage log ---------- */
+  SM.buildShortLog = function (d, days) {
+    var log = {};
+    function startOf(k) { var x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - k); return x.getTime(); }
+    var cur = {};
+    d.products.forEach(function (p) { var st = d.stock[p.id] || {}; cur[p.id] = { floor: SM.r3(st.floor || 0), room: SM.r3(st.room || 0) }; });
+    for (var i = days; i >= 1; i--) {
+      var end = startOf(i - 1) - 1, key = SM.dayKey(end), after = { floor: {}, room: {} }, rec = { f: [], r: [] };
+      d.moves.forEach(function (m) { if (m.ts > end) after[m.loc === 'floor' ? 'floor' : 'room'][m.pid] = (after[m.loc === 'floor' ? 'floor' : 'room'][m.pid] || 0) + m.qty; });
+      d.products.forEach(function (p) {
+        if (!p.active) return;
+        var sf = SM.r3(cur[p.id].floor - (after.floor[p.id] || 0)), sr = SM.r3(cur[p.id].room - (after.room[p.id] || 0));
+        if (sf <= SM.thr(p, 'floor')) rec.f.push({ pid: p.id, stock: sf, min: SM.thr(p, 'floor'), at: end });
+        if (sr <= SM.thr(p, 'room')) rec.r.push({ pid: p.id, stock: sr, min: SM.thr(p, 'room'), at: end });
+      });
+      if (rec.f.length || rec.r.length) log[key] = rec;
+    }
+    return log;
+  };
+  SM.markShortages = function () {
+    if (!db) return;
+    db.shortLog = db.shortLog || {};
+    var key = SM.dayKey(Date.now()), day = db.shortLog[key] || (db.shortLog[key] = { f: [], r: [] });
+    if (!day.f || !day.r) day = db.shortLog[key] = { f: [], r: [] };
+    db.products.forEach(function (p) {
+      if (!p.active) return;
+      SM.LOCS.forEach(function (l) {
+        var arr = l === 'floor' ? day.f : day.r, byId = {}, i, st = SM.stock(p.id, l);
+        if (st > SM.thr(p, l)) return;
+        for (i = 0; i < arr.length; i++) if (arr[i].pid === p.id) { arr[i].stock = Math.min(arr[i].stock, st); arr[i].min = SM.thr(p, l); return; }
+        arr.push({ pid: p.id, stock: st, min: SM.thr(p, l), at: Date.now() });
+      });
+    });
+    var keys = Object.keys(db.shortLog).sort();
+    while (keys.length > 180) { delete db.shortLog[keys.shift()]; }
+  };
   SM.db = function () { return db; };
   SM.reset = function () { db = SM.seed(); SM.save(); return db; };
   SM.replace = function (d) { db = d; SM.save(); };
@@ -262,7 +348,10 @@
     function chk(s, w) { var sum = 0, i; for (i = 0; i < s.length - 1; i++) sum += (+s.charAt(i)) * w[(s.length - 2 - i) % 2 === 0 ? 0 : 1]; return (10 - sum % 10) % 10 === +s.charAt(s.length - 1); }
     function ok13(c) { return chk(c, [3, 1]); } function ok12(c) { return chk(c, [3, 1]); } function ok8(c) { return chk(c, [3, 1]); }
   };
-  SM.isLow = function (p) { return p.active && SM.stockTotal(p.id) <= p.min; };
+  SM.thr = function (p, l) { var v = l === 'floor' ? p.minF : p.minR; if (v == null) v = p.min; return SM.r3(v || 0); };
+  SM.isLowAt = function (p, l) { return !!p.active && SM.stock(p.id, l) <= SM.thr(p, l); };
+  SM.lowLocs = function (p) { return SM.LOCS.filter(function (l) { return SM.isLowAt(p, l); }); };
+  SM.isLow = function (p) { return SM.lowLocs(p).length > 0; };
 
   /* ---------- sale maths ---------- */
   /* cart: {lines:[{pid,qty,disc}], disc:{type,v}}  -> priced sale object (not saved) */

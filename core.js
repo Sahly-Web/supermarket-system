@@ -466,21 +466,48 @@
     var x = SM.tierDefs(d).filter(function (q) { return q.id === tier; })[0]; if (!x) return p.price;
     return SM.r2(p.price * (1 - (x.pct || 0) / 100));
   };
+  SM.ensureOffers = function (d) {
+    if (!d.offers) d.offers = [];
+    if (!d.seq.of) d.seq.of = 0;
+    if (!d.offersSeeded) {
+      d.offersSeeded = true; var base = Date.now(), p1 = d.products[3], p2 = d.products[9];
+      var day = function (n) { return SM.todayStr(base + n * 86400000); };
+      if (p1) d.offers.push({ id: 'of' + (++d.seq.of), name: ['عرض الأسبوع: ' + p1.name[0] + ' خصم ١٥٪', 'Weekly offer: ' + p1.name[1] + ' 15% off'], scope: 'item', pid: p1.id, type: 'pct', v: 15, from: day(-2), to: day(5), active: true });
+      d.offers.push({ id: 'of' + (++d.seq.of), name: ['خصم الفاتورة فوق ٥٠٠ جنيه', 'Invoice over 500 EGP'], scope: 'invoice', min: 500, type: 'pct', v: 5, from: day(-1), to: day(10), active: true });
+      if (p2) d.offers.push({ id: 'of' + (++d.seq.of), name: ['عرض العيد (خلص): ' + p2.name[0], 'Holiday offer (ended): ' + p2.name[1]], scope: 'item', pid: p2.id, type: 'amt', v: 3, from: day(-20), to: day(-6), active: true });
+      d.offers.push({ id: 'of' + (++d.seq.of), name: ['تخفيضات الشهر الجاي', 'Next month sale'], scope: 'invoice', min: 0, type: 'amt', v: 20, from: day(15), to: day(30), active: true });
+    }
+  };
   SM.ensureTiers = function (d) {
+    SM.ensureOffers(d);
     if (!d.settings.tiers) d.settings.tiers = [{ id: 'w', name: ['جملة', 'Wholesale'], pct: 10 }, { id: 'hw', name: ['نص جملة', 'Semi-wholesale'], pct: 5 }];
     if (!d.tierSeeded) { d.tierSeeded = true; if (d.customers[2] && d.customers[2].tier == null) d.customers[2].tier = 'w'; if (d.customers[4] && d.customers[4].tier == null) d.customers[4].tier = 'hw'; }
     d.customers.forEach(function (x) { if (x.tier == null) x.tier = ''; });
+  };
+  SM.todayStr = function (ts) { var x = ts ? new Date(ts) : new Date(); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+  SM.offerActive = function (o, day) { day = day || SM.todayStr(); return o.active !== false && (!o.from || o.from <= day) && (!o.to || day <= o.to); };
+  SM.offerState = function (o, day) { day = day || SM.todayStr(); if (o.active === false) return 'off'; if (o.from && day < o.from) return 'soon'; if (o.to && day > o.to) return 'ended'; return 'live'; };
+  SM.applyOffer = function (o, base) { return o.type === 'amt' ? Math.max(0, SM.r2(base - o.v)) : SM.r2(base * (1 - Math.min(100, o.v) / 100)); };
+  SM.itemOffer = function (pid, base, d) {
+    var best = null; ((d || db).offers || []).forEach(function (o) { if (o.scope !== 'item' || o.pid !== pid || !SM.offerActive(o)) return; var pr = SM.applyOffer(o, base); if (!best || pr < best.price) best = { price: pr, offer: o }; });
+    return best;
+  };
+  SM.unitPrice = function (p, tier, d) { var tp = SM.tierPrice(p, tier, d), off = SM.itemOffer(p.id, tp, d); return off ? off.price : tp; };
+  SM.invoiceOffer = function (sub, d) {
+    var best = null; ((d || db).offers || []).forEach(function (o) { if (o.scope !== 'invoice' || !SM.offerActive(o) || sub < (o.min || 0)) return; var disc = o.type === 'amt' ? Math.min(o.v, sub) : SM.r2(sub * Math.min(100, o.v) / 100); if (!best || disc > best.disc) best = { disc: disc, offer: o }; });
+    return best;
   };
   SM.buildSale = function (d, cart, opts, noStock) {
     d = d || db; var rate = d.settings.vat || 0, lines = [], sub = 0, i;
     for (i = 0; i < cart.lines.length; i++) {
       var cl = cart.lines[i], p = SM.prod(cl.pid, d); if (!p) continue;
-      var tp = SM.tierPrice(p, cart.tier, d), gross = tp * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
-      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: tp, list: p.price, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
+      var tp = SM.tierPrice(p, cart.tier, d), io = SM.itemOffer(p.id, tp, d), listp = tp; if (io) tp = io.price; var gross = tp * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
+      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: tp, list: p.price, offer: io ? io.offer.id : '', offerName: io ? io.offer.name : '', tierPrice: listp, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
       sub += net;
     }
     sub = SM.r2(sub);
-    var cd = 0, D = cart.disc || { type: 'pct', v: 0 };
+    var cd = 0, D = cart.disc || { type: 'pct', v: 0 }, invOff = null;
+    if (!(D.v > 0)) { var io2 = SM.invoiceOffer(sub, d); if (io2) { invOff = io2.offer; D = { type: io2.offer.type, v: io2.offer.v }; } }
     if (D.v > 0) cd = D.type === 'pct' ? SM.r2(sub * Math.min(D.v, 100) / 100) : Math.min(SM.r2(D.v), sub);
     var total = SM.r2(sub - cd), tax = 0;
     lines.forEach(function (l) {
@@ -489,7 +516,7 @@
     });
     var amtSum = lines.reduce(function (a, l) { return a + l.amt; }, 0), diff = SM.r2(total - amtSum);
     if (lines.length && Math.abs(diff) > 0) lines[lines.length - 1].amt = SM.r2(lines[lines.length - 1].amt + diff);
-    return { tier: cart.tier || '', lines: lines, sub: sub, cd: cd, discType: D.type, discV: D.v || 0, tax: SM.r2(tax), total: total };
+    return { tier: cart.tier || '', offer: invOff ? invOff.id : '', offerName: invOff ? invOff.name : '', lines: lines, sub: sub, cd: cd, discType: D.type, discV: D.v || 0, tax: SM.r2(tax), total: total };
   };
   SM.saleReturned = function (sale) { var t = 0; db.returns.forEach(function (r) { if (r.sale === sale.id) t += r.refund; }); return SM.r2(t); };
 

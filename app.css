@@ -83,6 +83,7 @@ main{padding:22px 24px 60px;min-width:0;outline:0}
 .tbl .n{text-align:end}.tbl .act{text-align:end;white-space:nowrap}
 .tbl .empty td{text-align:center;color:var(--ink2);padding:28px}
 .tbl td b{font-weight:800}
+.cl-main .btn.mini{margin-top:3px;padding:2px 9px;font-size:12px;line-height:1.6;border-radius:999px}
 .tbl td.n .nv{display:inline-block;min-width:42px;padding:2px 9px;border-radius:9px;background:var(--ice);border:1px solid var(--hair);text-align:center;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.5}
 .tbl td.n .nv .neg,.tbl td.n .nv.neg{color:var(--danger)}
 .tbl td.n .nv .sub{border:0;background:none;padding:0}

@@ -126,7 +126,12 @@
     }).then(function (m) {
       if (m && m.hashes) hashes = m.hashes;
       if (m && m.lastPull) meta.lastPull = m.lastPull;
-      queueDiff(W.SM.db(), true);
+      meta.baselined = !!(m && m.baselined);
+      /* A reload is not a change: once this device has uploaded once, the outbox
+         already holds everything unsent, so boot only fills in hashes for keys
+         it has never seen. Diff-queueing on boot was re-pushing a handful of
+         records on every page load. */
+      if (meta.baselined) primeHashes(W.SM.db()); else queueDiff(W.SM.db(), true);
       emit();
       return true;
     }).catch(function (e) { meta.lastError = 'idb boot: ' + (e && e.message); emit(); return false; });
@@ -151,6 +156,15 @@
     clearTimeout(diffTimer);
     diffTimer = setTimeout(function () { runDiff(db); }, immediate ? 0 : 500);
   }
+  function primeHashes(db) {
+    if (!db) return;
+    var recs = records(db), dirty = false;
+    recs.forEach(function (r) {
+      var key = r.coll + '/' + r.id;
+      if (hashes[key] === undefined) { hashes[key] = hash(JSON.stringify(r.data)); dirty = true; }
+    });
+    if (dirty) idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: true }, 'meta').catch(function () {});
+  }
   function runDiff(db) {
     if (!db) return;
     var recs = records(db), changed = [], seen = {};
@@ -169,7 +183,7 @@
     if (!changed.length) { emit(); return; }
     meta.pending += changed.length;
     changed.forEach(function (r) { idbPut('outbox', r).catch(function () {}); });
-    idbPut('kv', { hashes: hashes, lastPull: meta.lastPull }, 'meta').catch(function () {});
+    idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: !!meta.baselined }, 'meta').catch(function () {});
     emit();
     if (cfg && cfg.enabled) SS.flush();
   }
@@ -193,8 +207,12 @@
         /* delete only what the server acknowledged: unsent rows stay queued */
         return idbDel('outbox', batch.map(function (e) { return e.key; })).then(function () {
           meta.pending = Math.max(0, meta.pending - batch.length); meta.lastPush = Date.now(); meta.lastError = '';
-          return idbPut('kv', { hashes: hashes, lastPull: meta.lastPull }, 'meta');
+          return idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: !!meta.baselined }, 'meta');
         }).then(function () {
+          if (rows.length <= batch.length && !meta.baselined) {
+            meta.baselined = true;
+            idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: true }, 'meta').catch(function () {});
+          }
           pushing = false; emit();
           if (rows.length > batch.length) return SS.flush();
           return true;
@@ -215,12 +233,12 @@
     return fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (res) {
       if (!res || res.ok !== true) throw new Error((res && res.error) || 'pull refused');
       var incoming = res.records || [];
-      if (!incoming.length) { meta.lastPull = res.now || Date.now(); return idbPut('kv', { hashes: hashes, lastPull: meta.lastPull }, 'meta').then(function () { return false; }); }
+      if (!incoming.length) { meta.lastPull = res.now || Date.now(); return idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: !!meta.baselined }, 'meta').then(function () { return false; }); }
       var db = W.SM.db(), touched = {};
       incoming.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
       incoming.forEach(function (r) { apply(db, r, touched); });
       meta.lastPull = res.now || Date.now();
-      idbPut('kv', { hashes: hashes, lastPull: meta.lastPull }, 'meta').catch(function () {});
+      idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: !!meta.baselined }, 'meta').catch(function () {});
       if (Object.keys(touched).length) {
         W.SM.save({ quiet: true });       /* persist, do not re-queue what we just applied */
         W.SM.afterSync && W.SM.afterSync(touched);

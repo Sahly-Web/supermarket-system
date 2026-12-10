@@ -1253,6 +1253,146 @@ SM.D = {
 "مبيعات بطاقة",
 "Card sales"
 ],
+"pay_credit": [
+"آجل",
+"Credit"
+],
+"credit_sales": [
+"مبيعات آجل",
+"Credit sales"
+],
+"credit_balance": [
+"الآجل المستحق",
+"Outstanding credit"
+],
+"credit_hint": [
+"اختار عميل الأول لو هتبيع آجل. البيع الآجل مش بيتحسب في الدرج.",
+"Pick a customer first to sell on credit. Credit sales never count as cash in the drawer."
+],
+"credit_note": [
+"آجل بسيط",
+"One-off credit"
+],
+"credit_note_sub": [
+"لو حد عليه مبلغ ومش عميل مسجل: اكتب اسمه والمبلغ وخلاص، من غير ما تعمل ملف عميل.",
+"Someone owes money but is not a registered customer: write the name and the amount, no customer file needed."
+],
+"credit_add": [
+"سجّل آجل",
+"Record credit"
+],
+"credit_person": [
+"الاسم",
+"Name"
+],
+"credit_amt": [
+"المبلغ",
+"Amount"
+],
+"credit_paid": [
+"مسدد",
+"Paid"
+],
+"credit_owe": [
+"عليه",
+"Outstanding"
+],
+"credit_mark_paid": [
+"تم السداد",
+"Settle"
+],
+"credit_none": [
+"مفيش آجل بسيط مسجل",
+"No one-off credit recorded"
+],
+"credit_open_n": [
+"{0} لسه عليهم",
+"{0} still outstanding"
+],
+"credit_saved": [
+"تم تسجيل الآجل",
+"Credit recorded"
+],
+"credit_paid_ok": [
+"تم تسجيل الدفعة",
+"Payment recorded"
+],
+"credit_stmt": [
+"كشف الآجل",
+"Credit statement"
+],
+"credit_bal": [
+"الآجل",
+"Credit"
+],
+"credit_row_sale": [
+"آجل فاتورة",
+"Credit on invoice"
+],
+"credit_row_pay": [
+"دفعة",
+"Payment"
+],
+"credit_row_ret": [
+"مرتجع آجل",
+"Credit return"
+],
+"receive_payment": [
+"استلم دفعة",
+"Receive payment"
+],
+"credit_pay_hint": [
+"الدفعة بتدخل الدرج، فمحتاجة وردية مفتوحة.",
+"A payment goes into the drawer, so a shift must be open."
+],
+"wallet_to": [
+"رقم المحفظة المحوَّل إليها",
+"Receiving wallet number"
+],
+"wallet_to_need": [
+"اكتب رقم المحفظة اللي اتحوّل لها (١١ رقم يبدأ بـ ٠١)",
+"Enter the receiving wallet number (11 digits starting 01)"
+],
+"pay_instapay": [
+"إنستاباي",
+"InstaPay"
+],
+"exact_instapay": [
+"إنستاباي بالكامل",
+"InstaPay exact"
+],
+"instapay_sales": [
+"مبيعات إنستاباي",
+"InstaPay sales"
+],
+"pay_state_paid": [
+"مدفوعة بالكامل",
+"Fully paid"
+],
+"pay_state_unpaid": [
+"لسه ناقص — المبلغ أقل من الإجمالي",
+"Not covered — amount is below the total"
+],
+"pay_state_partial": [
+"مدفوعة جزئياً — المتبقي {0}",
+"Partly paid — remaining {0}"
+],
+"pay_state_credit": [
+"آجل بالكامل — المتبقي {0}",
+"All on credit — remaining {0}"
+],
+"pay_methods": [
+"طريقة الدفع",
+"Payment method"
+],
+"due_on_cust": [
+"المتبقي على: {0}",
+"Remaining on: {0}"
+],
+"inv_paystate": [
+"حالة السداد",
+"Payment status"
+],
 "wallet_sales": [
 "مبيعات محفظة",
 "Wallet sales"

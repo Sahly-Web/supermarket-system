@@ -317,6 +317,16 @@
     d.deadSeeded = true;
   };
 
+  /* carton sizes: how many single units a carton holds, by category */
+  SM.PACKCAT = { dairy: 12, drinks: 12, frozen: 6, canned: 24, snacks: 12, oils: 6, staples: 12, bakery: 1 };
+  SM.seedPacks = function (d) {
+    d.products.forEach(function (p) {
+      if (p.pack) return;
+      p.pack = (p.unit === 'kg' ? 1 : (SM.PACKCAT[p.cat] || 1));
+    });
+    d.packSeeded = true;
+  };
+
   /* ---------- store ---------- */
   var db = null;
   SM.load = function () {
@@ -325,7 +335,8 @@
           db.products.forEach(function (p) { if (p.minF == null) p.minF = Math.max(1, Math.round((p.min || 0) / 2)); if (p.minR == null) p.minR = (p.min || 0); });
           if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14);
           if (!db.expSeeded) { SM.seedExp(db); db.expSeeded = true; }
-          if (!db.deadSeeded) { SM.seedDead(db); db.deadSeeded = true; } } } } catch (e) { db = null; }
+          if (!db.deadSeeded) { SM.seedDead(db); db.deadSeeded = true; }
+          if (!db.packSeeded) { SM.seedPacks(db); db.packSeeded = true; } } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };
@@ -373,7 +384,16 @@
   };
   SM.db = function () { return db; };
   SM.reset = function () { db = SM.seed(); SM.save(); return db; };
-  SM.replace = function (d, quiet) { db = d; SM.save({ quiet: !!quiet }); };
+  /* Replace the store IN PLACE. app.js captures the db object once at boot, so
+     swapping the reference (db = d) left the app rendering and writing one graph
+     while SM read and saved another: edits looked saved but never showed up. */
+  SM.replace = function (d, quiet) {
+    if (db && d && typeof d === 'object' && typeof db === 'object') {
+      Object.keys(db).forEach(function (k) { if (!(k in d)) delete db[k]; });
+      Object.keys(d).forEach(function (k) { db[k] = d[k]; });
+    } else { db = d; }
+    SM.save({ quiet: !!quiet });
+  };
   SM.id = function (pfx, key) { db.seq[key] = (db.seq[key] || 0) + 1; return pfx + db.seq[key]; };
   SM.prod = function (id, d) { var a = (d || db).products; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
   SM.byCode = function (code) { code = String(code).trim(); var a = db.products; for (var i = 0; i < a.length; i++) if (a[i].code === code) return a[i]; return null; };

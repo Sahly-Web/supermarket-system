@@ -2021,6 +2021,22 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"wa_po": [
+"واتساب للمورد",
+"WhatsApp to supplier"
+],
+"wa_po_head": [
+"أمر شراء {0} — {1}",
+"Purchase order {0} — {1}"
+],
+"wa_po_tail": [
+"ممكن تأكيد الاستلام؟ شكراً.",
+"Please confirm delivery. Thank you."
+],
+"egp_short": [
+"ج.م",
+"EGP"
+],
 "carton_word": [
 "كرتونة",
 "carton"

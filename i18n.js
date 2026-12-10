@@ -2021,6 +2021,74 @@ SM.D = {
 "موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
 "In stock with no sales in the last {0} days — money sitting still."
 ],
+"nav_expiry": [
+"الصلاحية",
+"Expiry"
+],
+"exp_sub": [
+"الأصناف اللي قرب تنتهي صلاحيتها أو خلصت، مرتبة بالأقرب.",
+"Items that are expired or about to expire, nearest first."
+],
+"exp_date": [
+"تاريخ الانتهاء",
+"Expiry date"
+],
+"exp_date_hint": [
+"اتركه فاضي لو الصنف مش بيتاريخ.",
+"Leave it empty for items that do not carry a date."
+],
+"days_left": [
+"باقي أيام",
+"Days left"
+],
+"exp_window": [
+"المدى",
+"Window"
+],
+"exp_7": [
+"٧ أيام",
+"7 days"
+],
+"exp_30": [
+"٣٠ يوم",
+"30 days"
+],
+"exp_90": [
+"٩٠ يوم",
+"90 days"
+],
+"exp_expired": [
+"خلصت",
+"Expired"
+],
+"exp_all": [
+"الكل",
+"All"
+],
+"exp_soon": [
+"قربت تخلص",
+"Use soon"
+],
+"exp_near": [
+"قرب",
+"Near"
+],
+"exp_ok": [
+"سليم",
+"Fine"
+],
+"exp_alert": [
+"{0} صنف صلاحيته خلصت و{1} هيخلص خلال أسبوع. اعمل عرض أو رجّعهم للمورد.",
+"{0} items already expired and {1} expiring within a week. Discount them or return them to the supplier."
+],
+"exp_card": [
+"قرب تنتهي صلاحيته",
+"Expiring soon"
+],
+"exp_none": [
+"مفيش أصناف قرب تنتهي. تمام.",
+"Nothing expiring soon. All clear."
+],
 "sync_settings": [
 "المزامنة مع جوجل شيت",
 "Sync with Google Sheet"

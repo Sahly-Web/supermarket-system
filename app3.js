@@ -626,14 +626,16 @@
       '<label class="fld"><span>' + A('التليفون', 'Phone') + '</span><input id="dl_phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"></label>' +
       '<label class="fld"><span>' + A('العنوان', 'Address') + '</span><input id="dl_addr" type="text" placeholder="' + esc(A('الشارع والعمارة', 'street, building')) + '"></label>' +
       '<label class="fld"><span>' + A('المنطقة', 'Zone') + '</span><select id="dl_zone">' + zs.map(function (z) { return '<option value="' + z.id + '">' + esc(L(z.name)) + ' — ' + money(z.fee) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="fld"><span>' + A('موعد التوصيل', 'Time slot') + '</span><select id="dl_slot">' + ['فوري|ASAP','١٢–٣|12–3','٣–٦|3–6','٦–٩|6–9'].map(function (o) { var p2 = o.split('|'); return '<option value="' + esc(A(p2[0], p2[1])) + '">' + esc(A(p2[0], p2[1])) + '</option>'; }).join('') + '</select></label>' + '<label class="fld"><span>' + A('المندوب', 'Courier') + '</span><input id="dl_courier" type="text" placeholder="' + esc(A('اسم المندوب', 'courier name')) + '"></label>' +
+      '<label class="fld"><span>' + A('نوع الطلب', 'Order type') + '</span><select id="dl_type"><option value="delivery">' + A('توصيل', 'Delivery') + '</option><option value="pickup">' + A('استلام من الفرع', 'Pickup from branch') + '</option></select></label>' + '<label class="fld"><span>' + A('موعد التوصيل', 'Time slot') + '</span><select id="dl_slot">' + ['فوري|ASAP','١٢–٣|12–3','٣–٦|3–6','٦–٩|6–9'].map(function (o) { var p2 = o.split('|'); return '<option value="' + esc(A(p2[0], p2[1])) + '">' + esc(A(p2[0], p2[1])) + '</option>'; }).join('') + '</select></label>' + '<label class="fld"><span>' + A('المندوب', 'Courier') + '</span><input id="dl_courier" type="text" placeholder="' + esc(A('اسم المندوب', 'courier name')) + '"></label>' +
       '<label class="fld"><span>' + A('إجمالي الطلب', 'Order total') + '</span><input id="dl_total" type="number" min="0" step="0.5" placeholder="0"></label>' +
       '<button class="btn pri" data-x3="dladd">' + ic('plus') + A('أضف توصيل', 'Add delivery') + '</button></div>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الحد الأدنى للطلب الأونلاين', 'Minimum online order') + '</span><input id="dl_min" type="number" min="0" step="5" value="' + (minOrder() || '') + '"></label>' +
+      '<button class="btn ghost" data-x3="dlsave">' + t('save') + '</button></div>' +
       table([{ h: A('الطلب', 'Order') }, { h: A('العميل', 'Customer') }, { h: A('المنطقة', 'Zone') }, { h: A('الرسوم', 'Fee'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('المندوب', 'Courier') }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
         rows.slice(0, 40).map(function (x) {
           return ['<b dir="ltr">' + esc(x.no) + '</b><div class="sub">' + esc(x.slot || '') + '</div>',
             esc(x.cust) + (x.phone ? '<div class="sub" dir="ltr">' + esc(x.phone) + '</div>' : ''),
-            esc(x.zoneName || '-'), money(x.fee || 0), money(x.total || 0), esc(x.courier || '-'), dStat(x.status),
+            esc(x.zoneName || '-') + (x.type === 'pickup' ? '<div class="sub">' + A('استلام', 'pickup') + '</div>' : ''), money(x.fee || 0), money(x.total || 0), esc(x.courier || '-'), dStat(x.status),
             (x.status === 'done' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="done">' + A('تم', 'Done') + '</button>') +
             (x.status === 'back' ? '<div class="sub">' + esc(backLabel(x.backReason)) + '</div>' : '<button class="btn ghost sm" data-x3="dlback" data-id="' + x.id + '">' + A('مرتجع', 'Return') + '</button>') +
             (x.phone ? '<button class="btn ghost sm" data-x3="dlwa" data-id="' + x.id + '">' + A('واتساب', 'WhatsApp') + '</button>' : '')];
@@ -687,11 +689,16 @@
     var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
     var cust = (g('dl_cust') || '').trim(), phone = (g('dl_phone') || '').trim(), addr = (g('dl_addr') || '').trim();
     if (!cust && !phone) { toast(A('اكتب اسم العميل أو تليفونه', 'Enter the customer name or phone'), 'warn'); return; }
+    var type = g('dl_type') === 'pickup' ? 'pickup' : 'delivery';
     var zid = g('dl_zone'), z = dZones().filter(function (x) { return x.id === zid; })[0] || { id: '', name: '', fee: 0 };
+    var tot = SM.r2(X.readNum(document.getElementById('dl_total')) || 0);
+    var mo = minOrder();
+    if (type === 'delivery' && mo > 0 && tot > 0 && tot < mo) { toast(A('الحد الأدنى للطلب الأونلاين ' + SM.moneyTxt(mo), 'Minimum online order is ' + SM.moneyTxt(mo)), 'warn'); return; }
+    if (type === 'pickup') { z = { id: '', name: A('استلام من الفرع', 'Pickup'), fee: 0 }; }
     var d = DB(); d.seq.dl = (d.seq.dl || 0) + 1;
     dList().push({
       id: 'dl' + d.seq.dl, no: 'DL-' + (1000 + d.seq.dl), ts: Date.now(), cust: cust || phone, phone: phone, addr: addr,
-      zone: z.id, zoneName: L(z.name), fee: SM.r2(z.fee || 0), total: SM.r2(X.readNum(document.getElementById('dl_total')) || 0),
+      zone: z.id, zoneName: L(z.name), fee: SM.r2(z.fee || 0), total: tot, type: type,
       courier: (g('dl_courier') || '').trim(), slot: (g('dl_slot') || '').trim(), status: 'new', note: ''
     });
     SM.save(); toast(t('saved'), 'ok'); rerender();
@@ -882,6 +889,56 @@
     window.open(X.waHref(txt, x.phone), '_blank');
   }
 
+  /* ================= 110: shop catalogue to print or share ================= */
+  function catGroups() {
+    var by = {}, order = [];
+    DB().products.forEach(function (p) {
+      if (p.active === false) return;
+      var c = p.cat || 'other';
+      if (!by[c]) { by[c] = []; order.push(c); }
+      by[c].push(p);
+    });
+    return order.map(function (c) { return { cat: c, items: by[c].sort(function (a, b) { return L(a.name).localeCompare(L(b.name)); }) }; });
+  }
+  function catalogueCard() {
+    var g = catGroups(), n = g.reduce(function (a, x) { return a + x.items.length; }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('كتالوج المحل', 'Shop catalogue') + '</h3>' + badge(num(n) + ' ' + A('صنف', 'items'), '') + '</div>' +
+      '<p class="hint">' + A('كتالوج بالأصناف والأسعار، بالأقسام. اطبعه للعميل أو ابعتهوله واتساب عشان يطلب من غير ما يجي المحل.', 'A catalogue of items and prices by section. Print it for a customer or send it on WhatsApp so they can order without coming in.') + '</p>' +
+      '<div class="inrow"><button class="btn pri" data-x3="catprint">' + ic('print') + A('اطبع الكتالوج', 'Print catalogue') + '</button>' +
+      '<button class="btn ghost" data-x3="catwa">' + A('ابعته واتساب', 'Send on WhatsApp') + '</button></div></div>';
+  }
+  function printCatalogue() {
+    var g = catGroups();
+    X.pfOpen(A('كتالوج المحل', 'Shop catalogue'), function () {
+      return '<h2 style="margin:0 0 4px">' + esc(L(DB().settings.name)) + '</h2>' +
+        '<div style="color:#555;font-size:12px;margin-bottom:10px">' + esc(L(DB().settings.addr)) + ' — ' + esc(DB().settings.phone || '') + '</div>' +
+        g.map(function (grp) {
+          return '<div style="margin-top:10px"><div style="font-weight:800;font-size:14px;border-bottom:1px solid #ccc;padding-bottom:3px">' + esc(catName(grp.cat)) + '</div>' +
+            '<table style="width:100%;border-collapse:collapse;font-size:12px">' + grp.items.map(function (p) {
+              return '<tr><td style="padding:3px 2px;border-bottom:1px solid #f0f0f0">' + esc(L(p.name)) + '</td><td style="padding:3px 2px;border-bottom:1px solid #f0f0f0;text-align:end;white-space:nowrap">' + money(SM.unitPrice(p, '')) + '</td></tr>';
+            }).join('') + '</table></div>';
+        }).join('') +
+        '<div style="margin-top:12px;font-size:11px;color:#666">' + A('الأسعار سارية لغاية ' + esc(SM.dtF(Date.now())), 'Prices valid as of ' + esc(SM.dtF(Date.now()))) + '</div>';
+    }, { start: 'a4' });
+  }
+  function waCatalogue() {
+    var g = catGroups(), lines = [L(DB().settings.name) + ' — ' + A('الكتالوج', 'catalogue')], n = 0;
+    g.forEach(function (grp) {
+      if (n >= 40) return;
+      lines.push(''); lines.push('*' + catName(grp.cat) + '*');
+      grp.items.forEach(function (p) { if (n < 40) { lines.push('• ' + L(p.name) + ' — ' + SM.moneyTxt(SM.unitPrice(p, ''))); n++; } });
+    });
+    lines.push(''); lines.push(A('للطلب كلمنا على ' + (DB().settings.phone || ''), 'To order call ' + (DB().settings.phone || '')));
+    var own = DB().settings.ownerWa || DB().settings.phone;
+    if (!own) { toast(A('ضيف رقم واتساب المحل من الإعدادات الأول', 'Add the shop WhatsApp number in settings first'), 'warn'); return; }
+    window.open(X.waHref(lines.join('\n'), own), '_blank');
+  }
+  var oldOffers2 = V.offers.render;
+  V.offers.render = function () { return oldOffers2.apply(this, arguments) + catalogueCard(); };
+
+  /* ================= 111: pickup from the branch + 115: minimum online order ================= */
+  function minOrder() { var s = DB().settings; if (!(s.minOrder > 0)) s.minOrder = 0; return s.minOrder; }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -912,6 +969,9 @@
     if (act === 'dzdel') { delZone(id); e.preventDefault(); return; }
     if (act === 'dcsave') { var pe = document.getElementById('dc_pct'); DB().settings.deliveryComm = Math.max(0, Math.min(50, X.readNum(pe) || 0)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
+    if (act === 'catprint') { printCatalogue(); e.preventDefault(); return; }
+    if (act === 'catwa') { waCatalogue(); e.preventDefault(); return; }
+    if (act === 'dlsave') { DB().settings.minOrder = Math.max(0, X.readNum(document.getElementById('dl_min')) || 0); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'shprint') { printHandover(); e.preventDefault(); return; }
     if (act === 'wslip') { printWasteSlip(); e.preventDefault(); return; }
     if (act === 'wdump') { dumpWaste(id); e.preventDefault(); return; }
@@ -932,7 +992,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 11, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 12, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

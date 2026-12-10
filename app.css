@@ -379,3 +379,26 @@ body[data-view=pos] main{padding:12px 14px 20px}
 .paystate .pm{font-size:13px;color:var(--ink2)}
 .tiersel{font:inherit;font-size:13px;font-weight:700;border:1.5px solid var(--hair);border-radius:10px;padding:6px 8px;background:#fff;color:var(--ink);max-width:120px}.tiersel.on{background:var(--ice2);border-color:var(--blue);color:var(--navy)}
 .ofr{font-style:normal;font-weight:800;color:var(--ok);background:var(--ok-bg);border-radius:6px;padding:0 6px}.was{opacity:.55;font-size:.85em}
+
+/* ---------- staff roles & permissions (idea 15) ---------- */
+.rolechip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:800;border:1.5px solid var(--hair);background:#fff;color:var(--ink2);cursor:pointer;white-space:nowrap;max-width:220px}
+.rolechip .ic{width:15px;height:15px;flex:none}
+.rolechip b{font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.rolechip i{font-style:normal;font-weight:700;opacity:.72}
+.rolechip.owner{border-color:#bfe6cf;background:#f2fbf6;color:#1b7f4b}
+.rolechip:hover{border-color:var(--blue);color:var(--blue)}
+@media (max-width:640px){.rolechip{max-width:132px;font-size:11.5px;padding:4px 9px}.rolechip b{display:none}}
+.staffpick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.staffpick{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:start;padding:12px 14px;border:1.5px solid var(--hair);border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:var(--navy)}
+.staffpick:hover{border-color:var(--blue)}
+.staffpick.on{border-color:#1b7f4b;background:#f2fbf6}
+.staffpick b{font-weight:800}
+.staffpick i{font-style:normal;font-size:12.5px;color:var(--ink2)}
+.staffpick em{font-style:normal;font-size:11.5px;font-weight:800;color:#1b7f4b}
+.staffcard{margin-bottom:14px}
+.perms{margin-top:6px;border-top:1px dashed var(--hair);padding-top:10px}
+.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 26px;margin:8px 0 12px}
+.permrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px dashed var(--hair);font-weight:600;font-size:14px;cursor:pointer;min-width:0}
+.permrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.permrow input{width:19px;height:19px;accent-color:var(--blue);flex:none;cursor:pointer}
+body[data-cost="0"] .costonly{display:none}

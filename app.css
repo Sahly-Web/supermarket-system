@@ -306,6 +306,10 @@ body[data-view=pos] main{padding:12px 14px 20px}
   .tbl.stack td:empty,.tbl.stack td[data-label='']::before{display:none}
   .tbl.stack td.act{justify-content:flex-end;flex-wrap:wrap}
   .tbl.stack td.n{justify-content:flex-start;gap:8px}
+  .cardhead{flex-wrap:wrap;gap:6px 10px}
+  .cardhead h3{flex:1 1 auto}
+  .cardhead .deadpick{flex:1 1 100%}
+  .cardhead>span.sub{flex:1 1 100%;order:3}
   .tbl.stack .empty{border:0}
   .tbl.stack tr:hover td{background:transparent}
   .tiles{grid-template-columns:repeat(2,1fr)}

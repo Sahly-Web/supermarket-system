@@ -410,3 +410,11 @@ body[data-cost="0"] .costonly{display:none}
 /* ---------- weight label (idea 20) ---------- */
 .lbl .wlw{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:.92em}
 .lbl .wlw b{font-weight:800}
+
+/* ---------- idle lock screen (idea 29) ---------- */
+.lockscr{position:fixed;inset:0;z-index:9999;background:rgba(12,20,34,.92);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(3px)}
+.lockbox{background:#fff;border-radius:18px;padding:26px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.lockbox h2{margin:8px 0 6px;font-size:20px}
+.lockbox .hint{margin:0 0 14px}
+.lockbox input{width:100%;text-align:center;font-size:22px;letter-spacing:.3em;padding:12px;border:1px solid #cfd8e3;border-radius:12px;margin-bottom:8px}
+.lockbox .btn{margin-top:12px}

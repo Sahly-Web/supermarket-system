@@ -211,5 +211,10 @@
   }
   window.__SMX_AL = { cfg: alertSet, label: alertPermLabel, ask: askAlerts, test: testAlert, boot: lowAlert, notifyVoid: notifyVoid, notifyDiff: notifyDiff };
   window.__SMX_WB = { card: winbackCard, save: saveWinback };
-  if ((location.hash || '').indexOf('#/devices') === 0) X.show('devices');
+  /* a deep link to a view that only exists here (devices, display) was unknown at boot,
+     so show it now that it is registered */
+  (function () {
+    var h = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+    if (h && V[h] && VIEW() !== h) X.show(h);
+  })();
 })();

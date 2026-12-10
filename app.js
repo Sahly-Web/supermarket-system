@@ -863,7 +863,9 @@
       return '<div class="hintbar">' + ic('alert') + '<span>' + esc(t('low_sub')) + '</span></div>' +
         '<div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_products')) + '" value="' + esc(S.q) + '" autocomplete="off"></div>' +
         '<button class="btn ghost sm" data-act="expLow">' + ic('download') + t('export_csv') + '</button>' +
-        '<button class="btn pri sm" data-act="poSel">' + ic('box') + t('make_po_sel') + '</button></div><div id="res">' + this.lowList() + '</div>';
+        '<button class="btn pri sm" data-act="poSel">' + ic('box') + t('make_po_sel') + '</button>' +
+        '<button class="btn ghost sm" data-act="shopList">' + ic('doc') + t('shop_list') + '</button>' +
+        '<a class="btn ghost sm" id="shopWa" target="_blank" rel="noopener">' + ic('daily') + t('shop_wa') + '</a></div><div id="res">' + this.lowList() + '</div>';
     },
     lowList: function () {
       var vel = invVel(30), sel = S.sel || {}, q = S.q ? searchProducts(S.q).map(function (p) { return p.id; }) : null;
@@ -984,6 +986,7 @@
         if (a === 'transfer') transferForm(); else if (a === 'adjust') adjustForm(); else if (a === 'tr1') transferForm(b.dataset.id); else if (a === 'adj1') adjustForm(b.dataset.id)
         else if (a === 'hist') histModal(b.dataset.id);
         else if (a === 'poSel') poFromLow();
+        else if (a === 'shopList') shopList();
         else if (a === 'tofloor') toShelf(b.dataset.id);
         else if (a === 'expLow') expLow();
         else if (a === 'expRep') expRep();
@@ -997,6 +1000,7 @@
       var fc = $('#fcat', m); if (fc) fc.addEventListener('change', function (e) { S.cat = e.target.value; res.innerHTML = self.levelList(); });
       var fs = $('#fst', m); if (fs) fs.addEventListener('change', function (e) { S.st = e.target.value; res.innerHTML = self.levelList(); });
       var ft = $('#fmt', m); if (ft) ft.addEventListener('change', function (e) { S.mt = e.target.value; res.innerHTML = self.moveList(); });
+      var sw = $('#shopWa', m); if (sw) sw.setAttribute('href', waHref(shopListText()));
       m.addEventListener('change', function (e) {
         var c = e.target.closest('[data-sel]'); if (!c) return;
         S.sel = S.sel || {}; if (c.checked) S.sel[c.dataset.sel] = 1; else delete S.sel[c.dataset.sel];
@@ -1034,6 +1038,35 @@
     SM.move(pid, 'room', -q, 'transfer', '', t('transfer_to_shelf'));
     SM.move(pid, 'floor', q, 'transfer', '', t('transfer_to_shelf'));
     SM.save(); toast(t('moved_to_shelf', qtyS(q)), 'ok'); rerender();
+  }
+  /* idea 34: the minimum level turns into a ready shopping list the owner can print or send */
+  function shopItems() {
+    var vel = invVel(30), inc = onOrder(), out = [];
+    db.products.forEach(function (p) {
+      if (!p.active || !SM.isLow(p)) return;
+      var tot = SM.stockTotal(p.id), daily = (vel[p.id] || 0) / 30;
+      out.push({ p: p, tot: tot, daily: daily, onOrder: inc[p.id] || 0, sug: Math.max(1, lowSuggest(p, tot, daily, inc[p.id] || 0)) });
+    });
+    out.sort(function (a, b) { return a.tot - b.tot; });
+    return out;
+  }
+  function shopListText() {
+    var list = shopItems(), ar = SM.isAr(), L2 = [];
+    L2.push(t('shop_head', L(db.settings.name), SM.dateF(Date.now())));
+    list.forEach(function (x, i) { L2.push(num(i + 1) + ') ' + L(x.p.name) + ' — ' + qtyF(x.sug, x.p.unit) + ' ' + unitName(x.p.unit) + (x.tot <= 0 ? ' (' + t('st_out') + ')' : '')); });
+    if (!list.length) L2.push(t('shop_empty'));
+    L2.push(t('shop_foot'));
+    return L2.join('\n');
+  }
+  function shopList() {
+    var list = shopItems();
+    if (!list.length) { toast(t('shop_empty'), 'warn'); return; }
+    pfOpen(t('shop_list'), function () {
+      return docHTML({ title: t('shop_list'), no: SM.dateF(Date.now()), ts: Date.now(), meta: [[t('shop_count'), num(list.length)]],
+        cols: [{ h: t('#'), c: 'k-no n' }, { h: t('product'), c: 'k-nm' }, { h: t('code'), c: 'k-code' }, { h: t('on_hand'), c: 'n' }, { h: t('min_level'), c: 'n' }, { h: t('suggest_qty'), c: 'n' }],
+        rows: list.map(function (x, i) { return [num(i + 1), esc(L(x.p.name)), '<bdi class="ltr">' + esc(x.p.code) + '</bdi>', qtyF(x.tot, x.p.unit), qtyF(SM.thr(x.p, 'room'), x.p.unit), '<b>' + qtyF(x.sug, x.p.unit) + '</b>']; }),
+        totals: [[t('shop_count'), num(list.length), 1]], foot: esc(L(db.settings.footer)) });
+    }, { noLang: true, start: 'a4' });
   }
   function poFromLow() {
     var vel = invVel(30), inc = onOrder(), bySup = {}, n = 0;
@@ -1387,14 +1420,44 @@
       return head('nav_suppliers', 'suppliers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_supplier') + '</button>') + '<div class="card">' +
         table([{ h: t('supplier') }, { h: t('phone') }, { h: t('orders'), c: 'n' }, { h: t('balance_due'), c: 'n' }, { h: '', c: 'act' }], db.suppliers.map(function (s) {
           var n = db.pos.filter(function (p) { return p.sup === s.id; }).length;
-          return ['<b>' + esc(L(s.name)) + '</b>', '<span class="ltr">' + esc(s.phone) + '</span>', num(n), '<b class="' + (s.balance > 0 ? 'neg' : '') + '">' + money(s.balance) + '</b>', '<button class="btn ghost sm" data-act="edit" data-id="' + s.id + '">' + ic('edit') + t('edit') + '</button> <button class="btn ghost sm" data-act="pay" data-id="' + s.id + '">' + ic('cash') + t('pay_supplier') + '</button>'];
+          return ['<b>' + esc(L(s.name)) + '</b>', '<span class="ltr">' + esc(s.phone) + '</span>', num(n), '<b class="' + (s.balance > 0 ? 'neg' : '') + '">' + money(s.balance) + '</b>', '<button class="btn ghost sm" data-act="stmt" data-id="' + s.id + '">' + ic('doc') + t('sup_stmt') + '</button> <button class="btn ghost sm" data-act="edit" data-id="' + s.id + '">' + ic('edit') + t('edit') + '</button> <button class="btn ghost sm" data-act="pay" data-id="' + s.id + '">' + ic('cash') + t('pay_supplier') + '</button>'];
         })) + '</div>';
     },
-    bind: function (m) { m.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act; if (a === 'new') partyForm('suppliers'); else if (a === 'edit') partyForm('suppliers', SM.find('suppliers', b.dataset.id)); else if (a === 'pay') payForm(SM.find('suppliers', b.dataset.id)); }); }
+    bind: function (m) { m.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act; if (a === 'new') partyForm('suppliers'); else if (a === 'edit') partyForm('suppliers', SM.find('suppliers', b.dataset.id)); else if (a === 'pay') supPayForm(SM.find('suppliers', b.dataset.id)); else if (a === 'stmt') supStatement(SM.find('suppliers', b.dataset.id)); }); }
   };
-  function payForm(s) {
+  /* idea 42: what this supplier supplied, what was paid, and what is still owed */
+  function supStatementRows(s) {
+    var rows = [];
+    db.pos.forEach(function (po) { if (po.sup !== s.id) return; rows.push({ ts: po.ts, kind: t('sup_row_po'), ref: po.no, amt: SM.r2(po.total || 0), dir: 1 }); });
+    (db.supRet || []).forEach(function (r) { if (r.sup !== s.id) return; rows.push({ ts: r.ts, kind: t('sup_row_ret'), ref: r.no, amt: SM.r2(r.total || 0), dir: -1 }); });
+    (db.supPays || []).forEach(function (p) { if (p.sup !== s.id) return; rows.push({ ts: p.ts, kind: t('sup_row_pay'), ref: '', amt: SM.r2(p.amt || 0), dir: -1 }); });
+    rows.sort(function (a, b) { return a.ts - b.ts; });
+    return rows;
+  }
+  function supStatement(s) {
+    if (!s) return;
+    var rows = supStatementRows(s), run = 0;
+    var body = rows.map(function (r) { run = SM.r2(run + (r.dir > 0 ? r.amt : -r.amt)); return [dts(r.ts), esc(r.kind), '<span class="ltr">' + esc(r.ref) + '</span>', (r.dir > 0 ? '<b>' + money(r.amt) + '</b>' : '<span class="neg">-' + money(r.amt) + '</span>'), '<b>' + money(run) + '</b>']; });
+    modal({ title: t('sup_stmt') + ' — ' + esc(L(s.name)), wide: true,
+      body: '<div class="kpis">' + kpi(t('balance_due'), money(s.balance)) + kpi(t('sup_po_count'), num(db.pos.filter(function (p) { return p.sup === s.id; }).length)) + kpi(t('sup_paid_total'), money((db.supPays || []).filter(function (p) { return p.sup === s.id; }).reduce(function (a, p) { return a + p.amt; }, 0))) + '</div>' +
+        table([{ h: t('date') }, { h: t('type') }, { h: t('reference') }, { h: t('amount'), c: 'n' }, { h: t('balance'), c: 'n' }], body, { empty: t('no_data') }),
+      foot: [{ label: t('print'), cls: 'ghost', fn: function () { supStatementPrint(s); } }, { label: t('close'), cls: 'ghost', fn: closeModal }] });
+  }
+  function supStatementPrint(s) {
+    var rows = supStatementRows(s), run = 0;
+    pfOpen(t('sup_stmt'), function () {
+      var body = rows.map(function (r) { run = SM.r2(run + (r.dir > 0 ? r.amt : -r.amt)); return [dts(r.ts), r.kind, r.ref, (r.dir > 0 ? '' : '-') + SM.moneyTxt(r.amt), SM.moneyTxt(run)]; });
+      return docHTML({ title: t('sup_stmt'), no: L(s.name), ts: Date.now(), meta: [[t('phone'), '<bdi class="ltr">' + esc(s.phone) + '</bdi>'], [t('balance_due'), SM.moneyTxt(s.balance)]],
+        cols: [{ h: t('date') }, { h: t('type') }, { h: t('reference') }, { h: t('amount'), c: 'n' }, { h: t('balance'), c: 'n' }], rows: body, totals: [[t('balance_due'), SM.moneyTxt(s.balance), 1]], foot: esc(L(db.settings.footer)) });
+    }, { noLang: true, start: 'a4' });
+  }
+  function supPayForm(s) {
     modal({ title: t('pay_supplier') + ' — ' + esc(L(s.name)), body: '<p class="msg">' + t('balance_due') + ': <b>' + money(s.balance) + '</b></p>' + field(t('amount'), '<input id="pa" type="number" min="0" step="0.01" value="' + Math.max(0, s.balance) + '" data-autofocus>') + '<div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('save'), cls: 'pri', fn: function () {
-      var v = readNum($('#pa')); if (v <= 0) { $('#ferr').textContent = t('err_qty'); return; } s.balance = SM.r2(s.balance - v); SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
+      var v = readNum($('#pa')); if (v <= 0) { $('#ferr').textContent = t('err_qty'); return; }
+      s.balance = SM.r2(s.balance - v);
+      db.supPays.unshift({ id: SM.id('sp', 'supay'), ts: Date.now(), sup: s.id, amt: SM.r2(v), who: SM.actor() });
+      SM.audit('sup_pay', L(s.name) + ' · ' + SM.moneyTxt(v));
+      SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }
   function partyForm(coll, o) {

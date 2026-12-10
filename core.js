@@ -207,7 +207,7 @@
 
   SM.seed = function () {
     var R = rng(20261209), now = Date.now(), i, j;
-    var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0, cd: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [], credits: [] };
+    var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0, cd: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [], credits: [], expenses: [] };
     d.settings = { name: ['سوبر ماركت سهلي', 'Sahly Supermarket'], addr: ['١٢ شارع التحرير، الجيزة', '12 Tahrir St., Giza'], phone: '0233333333', taxNo: '000-000-000', vat: 14, footer: ['شكراً لزيارتكم — الفاتورة دي تجريبية', 'Thank you for shopping with us — demo receipt'], posLoc: 'floor', sound: true, cashier: ['أحمد حسن', 'Ahmed Hassan'], fmt: 't80', lowDefault: 10, lblSize: '50x30', branches: [] };
     for (i = 0; i < SUP.length; i++) d.suppliers.push({ id: 's' + (++d.seq.sup), name: [SUP[i][0], SUP[i][1]], phone: SUP[i][2], balance: 0, note: '' });
     for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, bal: 0, ledger: [], note: '' });
@@ -473,6 +473,18 @@
     function chk(s, w) { var sum = 0, i; for (i = 0; i < s.length - 1; i++) sum += (+s.charAt(i)) * w[(s.length - 2 - i) % 2 === 0 ? 0 : 1]; return (10 - sum % 10) % 10 === +s.charAt(s.length - 1); }
     function ok13(c) { return chk(c, [3, 1]); } function ok12(c) { return chk(c, [3, 1]); } function ok8(c) { return chk(c, [3, 1]); }
   };
+  /* idea 23: accounting cost = moving average of purchase prices */
+  SM.costOf = function (p) { return (p && p.avgCost > 0) ? p.avgCost : ((p && p.cost) || 0); };
+  SM.receiveCost = function (p, qtyBefore, qty, cost) {
+    if (!p || !(qty > 0) || !(cost > 0)) return SM.costOf(p);
+    var have = Math.max(0, qtyBefore || 0), cur = SM.costOf(p);
+    p.avgCost = have > 0 ? SM.r3((have * cur + qty * cost) / (have + qty)) : SM.r3(cost);
+    return p.avgCost;
+  };
+  /* idea 21: expenses booked against a period */
+  SM.expensesTotal = function (from, to) {
+    return SM.r2((db.expenses || []).reduce(function (a, e) { return (e.ts >= from && e.ts <= to) ? a + (e.amt || 0) : a; }, 0));
+  };
   SM.thr = function (p, l) { var v = l === 'floor' ? p.minF : p.minR; if (v == null) v = p.min; return SM.r3(v || 0); };
   SM.isLowAt = function (p, l) { return !!p.active && SM.stock(p.id, l) <= SM.thr(p, l); };
   SM.lowLocs = function (p) { return SM.allLocs().filter(function (l) { return SM.isLowAt(p, l); }); };
@@ -603,7 +615,7 @@
     for (i = 0; i < cart.lines.length; i++) {
       var cl = cart.lines[i], p = SM.prod(cl.pid, d); if (!p) continue;
       var tp = SM.tierPrice(p, cart.tier, d), io = SM.itemOffer(p.id, tp, d), listp = tp; if (io) tp = io.price; var gross = tp * cl.qty, net = SM.r2(gross * (1 - (cl.disc || 0) / 100));
-      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: tp, list: p.price, offer: io ? io.offer.id : '', offerName: io ? io.offer.name : '', tierPrice: listp, cost: p.cost, disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
+      lines.push({ pid: p.id, code: p.code, name: p.name, unit: p.unit, qty: cl.qty, price: tp, list: p.price, offer: io ? io.offer.id : '', offerName: io ? io.offer.name : '', tierPrice: listp, cost: SM.costOf(p), disc: cl.disc || 0, net: net, taxable: p.tax, ack: !!cl.ack });
       sub += net;
     }
     sub = SM.r2(sub);

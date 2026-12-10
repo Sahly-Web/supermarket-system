@@ -1007,6 +1007,72 @@
   var oldProd9 = V.products.render;
   V.products.render = function () { return oldProd9.apply(this, arguments) + packCard(); };
 
+  /* ================= 123 + 124: expiry bands and a suggested clearance discount ================= */
+  var BANDS = [[0, 2, 50], [3, 7, 40], [8, 14, 25], [15, 30, 10]];
+  function discFor(d) { var i; for (i = 0; i < BANDS.length; i++) if (d >= BANDS[i][0] && d <= BANDS[i][1]) return BANDS[i][2]; return 0; }
+  function expBandRows(max) {
+    var out = [];
+    DB().products.forEach(function (p) {
+      if (p.active === false) return;
+      var d = daysTo(p.exp);
+      if (d === null || d < 0 || d > (max || 30)) return;
+      var q = SM.stockTotal(p.id);
+      if (q <= 0) return;
+      var price = SM.unitPrice(p, ''), disc = discFor(d);
+      out.push({ p: p, d: d, q: q, val: SM.r2(q * price), disc: disc, newPrice: SM.r2(price * (1 - disc / 100)), recover: SM.r2(q * price * (1 - disc / 100)) });
+    });
+    out.sort(function (a, b) { return a.d - b.d; });
+    return out;
+  }
+  function expBandCard() {
+    var rows = expBandRows(30);
+    var bandTotals = BANDS.map(function (b) {
+      var sel = rows.filter(function (x) { return x.d >= b[0] && x.d <= b[1]; });
+      return { b: b, n: sel.length, val: sel.reduce(function (a, x) { return a + x.val; }, 0) };
+    });
+    var atRisk = rows.reduce(function (a, x) { return a + x.val; }, 0);
+    var recover = rows.reduce(function (a, x) { return a + x.recover; }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('الصلاحية بالأيام + خصم تصريف مقترح', 'Expiry by days + suggested clearance') + '</h3>' + badge(money(atRisk), atRisk ? 'warn' : 'ok') + '</div>' +
+      '<p class="hint">' + A('كل صنف باقي له كام يوم، والخصم المقترح اللي يخلصه قبل ما يخسر. لو بعت بالخصم ده تسترجع ' + money(recover) + ' من ' + money(atRisk) + '.', 'How many days each item has left, and the discount that should clear it. Selling at these discounts recovers ' + money(recover) + ' of ' + money(atRisk) + '.') + '</p>' +
+      '<div class="kpis">' + bandTotals.map(function (x) {
+        return kpi(A('باقي ' + x.b[0] + '-' + x.b[1] + ' يوم', x.b[0] + '-' + x.b[1] + ' days'), num(x.n) + ' ' + A('صنف', 'items'), money(x.val), x.b[1] <= 7 ? 'bad' : 'warn');
+      }).join('') + '</div>' +
+      table([{ h: t('product') }, { h: A('باقي أيام', 'Days'), c: 'n' }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: A('السعر', 'Price'), c: 'n' }, { h: A('الخصم المقترح', 'Suggested'), c: 'n' }, { h: A('سعر بعد الخصم', 'After'), c: 'n' }, { h: A('تسترجع', 'Recovers'), c: 'n' }],
+        rows.slice(0, 30).map(function (x) {
+          return ['<b>' + pname(x.p) + '</b>', '<b class="' + (x.d <= 7 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>', qtyS(x.q), money(x.p.price), badge('-' + num(x.disc) + '%', x.disc >= 40 ? 'bad' : 'warn'), money(x.newPrice), money(x.recover)];
+        }), { empty: A('مفيش أصناف قرب انتهاء الصلاحية', 'Nothing close to expiry') }) + '</div>';
+  }
+  var oldExp10 = V.expiry.render;
+  V.expiry.render = function () { return oldExp10.apply(this, arguments) + expBandCard(); };
+
+  /* ================= 122: purchase batches per item ================= */
+  function lotRows() {
+    var out = [];
+    (DB().pos || []).forEach(function (po) {
+      if (po.status !== 'received' && !po.recvAt) return;
+      (po.lines || []).forEach(function (l) {
+        var p = SM.prod(l.pid);
+        if (!p) return;
+        out.push({ p: p, ts: po.recvAt || po.ts, qty: l.qty, cost: l.cost, sup: po.sup, no: po.no });
+      });
+    });
+    out.sort(function (a, b) { return b.ts - a.ts; });
+    return out;
+  }
+  function lotsCard() {
+    var rows = lotRows(), val = rows.reduce(function (a, x) { return a + x.qty * x.cost; }, 0);
+    var items = {};
+    rows.forEach(function (x) { items[x.p.id] = 1; });
+    return '<div class="card"><div class="cardhead"><h3>' + A('دفعات لكل صنف', 'Batches per item') + '</h3>' + badge(num(rows.length) + ' ' + A('دفعة', 'batches'), '') + '</div>' +
+      '<p class="hint">' + A('كل استلام من مورد بيتسجل كدفعة لوحده بسعرها وتاريخها. تعرف البضاعة اللي عندك جاية من أنهي دفعة وبكام (' + money(val) + ' إجمالي الدفعات).', 'Every supplier receipt is its own batch with its own cost and date, so you know which batch your stock came from and at what price (' + money(val) + ' across all batches).') + '</p>' +
+      table([{ h: t('date') }, { h: t('product') }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('سعر الوحدة', 'Unit cost'), c: 'n' }, { h: A('المورد', 'Supplier') }, { h: A('الصلاحية', 'Expiry') }],
+        rows.slice(0, 30).map(function (x) {
+          return [esc(SM.dtF(x.ts)), '<b>' + pname(x.p) + '</b><div class="sub" dir="ltr">' + esc(x.no) + '</div>', qtyS(x.qty), money(x.cost), esc(supNameOf2(x.sup)), x.p.exp ? '<span class="cd">' + esc(x.p.exp) + '</span>' : '-'];
+        }), { empty: A('مفيش دفعات مسجلة — أول استلام من مورد هيظهر هنا', 'No batches yet') }) + '</div>';
+  }
+  var oldInv10 = V.inventory.render;
+  V.inventory.render = function () { return oldInv10.apply(this, arguments) + lotsCard(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -1062,7 +1128,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 13, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 14, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

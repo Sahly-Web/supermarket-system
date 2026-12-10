@@ -2558,7 +2558,7 @@
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { if (!isLocked) resetIdle(); }, true); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !isLocked) resetIdle(); });
   resetIdle();
-  if (!sessionStorage.getItem('sahly-super-demo')) {
+  if (!sessionStorage.getItem('sahly-super-demo') && view !== 'display' && !/^#\/?display\b/.test(location.hash || '')) {
     modal({ title: t('demo_title'), body: '<p class="msg">' + t('demo_long') + '</p>', noX: true, noEsc: false, noFocus: false, foot: [{ label: t('demo_ok'), cls: 'pri', id: 'demoOk', fn: function () { try { sessionStorage.setItem('sahly-super-demo', '1'); } catch (e) {} closeModal(); } }], onClose: function () { try { sessionStorage.setItem('sahly-super-demo', '1'); } catch (e) {} } });
   }
   (function bootAlerts() {

@@ -156,7 +156,7 @@
   };
 
   /* add the four tabs to the reports view without touching app.js */
-  var TABS = [['hours', A('الساعات', 'Hours')], ['abc', A('ABC', 'ABC')], ['returns', A('المرتجعات', 'Returns')], ['disc', A('الخصومات', 'Discounts')], ['suppliers', A('الموردين', 'Suppliers')]];
+  var TABS = [['hours', A('الساعات', 'Hours')], ['abc', A('ABC', 'ABC')], ['returns', A('المرتجعات', 'Returns')], ['disc', A('الخصومات', 'Discounts')], ['suppliers', A('الموردين', 'Suppliers')], ['branches', A('الفروع', 'Branches')]];
   var oldRep = V.reports.render;
   V.reports.render = function () {
     var html = oldRep.apply(this, arguments), st = X.S;
@@ -456,9 +456,145 @@
   /* tabs row: 10 tabs in one row overflowed and clipped the last one */
   (function () {
     var st = document.createElement('style'); st.id = 'x3css';
-    st.textContent = '.tabs{flex-wrap:wrap;row-gap:6px;overflow:visible}';
+    st.textContent = '.tabs{flex-wrap:wrap;row-gap:6px;overflow:visible}' + '.qrow{display:flex;gap:8px;align-items:stretch;overflow-x:auto;padding:8px 2px 4px;scrollbar-width:thin}' + '.qrow .qh{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:800;color:#0D3B66;white-space:nowrap;padding:0 4px}' + '.qrow .tile.q{min-width:96px;flex:0 0 auto}';
     document.head.appendChild(st);
   })();
+
+  /* ================= 69: branch comparison ================= */
+  function branchName(id) {
+    var brs = SM.branches(), i;
+    for (i = 0; i < brs.length; i++) if (brs[i].id === id) return L(brs[i].name);
+    return SM.locName(id);
+  }
+  V.reports.t_branches = function () {
+    var d = this.data(), r = range(d), map = {}, order = [];
+    DB().sales.forEach(function (s) {
+      if (!inRange(s.ts, r) || s.status !== 'done') return;
+      var bid = s.branch || DB().settings.posLoc || 'floor';
+      if (!map[bid]) { map[bid] = { id: bid, rev: 0, ord: 0, qty: 0, cust: 0 }; order.push(bid); }
+      var b = map[bid]; b.rev += s.total; b.ord++;
+      (s.lines || []).forEach(function (l) { b.qty += l.qty; });
+    });
+    var rows = order.map(function (k) { return map[k]; });
+    var tot = rows.reduce(function (a, x) { return a + x.rev; }, 0), totOrd = rows.reduce(function (a, x) { return a + x.ord; }, 0);
+    rows.sort(function (x, y) { return y.rev - x.rev; });
+    var top = rows[0];
+    return '<div class="kpis">' +
+      kpi(A('إجمالي المبيعات', 'Total sales'), money(tot), num(rows.length) + ' ' + A('فرع', 'branches')) +
+      kpi(A('عدد الفواتير', 'Invoices'), num(totOrd), '') +
+      kpi(A('متوسط الفاتورة', 'Avg basket'), money(totOrd ? tot / totOrd : 0), '') +
+      kpi(A('أقوى فرع', 'Top branch'), top ? esc(branchName(top.id)) : '-', top ? money(top.rev) : '', 'ok') + '</div>' +
+      '<div class="card"><div class="cardhead"><h3>' + A('مقارنة الفروع', 'Branch comparison') + '</h3></div>' +
+      '<p class="hint">' + A('كل فرع مبيعاته وعدد فواتيره ونصيبه من إجمالي المحل في الفترة المختارة.', 'Each branch: sales, invoices and its share of the shop total for the chosen period.') + '</p>' +
+      table([{ h: A('الفرع', 'Branch') }, { h: t('revenue'), c: 'n' }, { h: A('فواتير', 'Invoices'), c: 'n' }, { h: A('متوسط الفاتورة', 'Avg basket'), c: 'n' }, { h: A('وحدات', 'Units'), c: 'n' }, { h: A('النصيب', 'Share'), c: 'n' }],
+        rows.map(function (x) {
+          return ['<b>' + esc(branchName(x.id)) + '</b>', money(x.rev), num(x.ord), money(x.ord ? x.rev / x.ord : 0), num(SM.r3(x.qty)), tot ? pct(x.rev / tot * 100) : '-'];
+        }), { empty: A('مفيش مبيعات في الفترة دي', 'No sales in this period') }) + '</div>';
+  };
+
+  /* ================= 128: claim the supplier for waste ================= */
+  function supNameOf2(id) { var s = id ? SM.find('suppliers', id) : null; return s ? L(s.name) : A('بدون مورد', 'no supplier'); }
+  function claimRows(days) {
+    var from = Date.now() - days * 86400e3, bySup = {}, order = [];
+    DB().waste.forEach(function (w) {
+      if (w.ts < from) return;
+      var p = SM.prod(w.pid); if (!p) return;
+      var sid = p.sup || '';
+      if (!bySup[sid]) { bySup[sid] = { id: sid, qty: 0, val: 0, items: {} }; order.push(sid); }
+      var o = bySup[sid]; o.qty += w.qty; o.val += w.qty * (w.cost || SM.costOf(p)); o.items[p.id] = (o.items[p.id] || 0) + w.qty;
+    });
+    var rows = order.map(function (k) { return bySup[k]; });
+    rows.forEach(function (x) { x.n = Object.keys(x.items).length; });
+    rows.sort(function (a, b) { return b.val - a.val; });
+    return rows;
+  }
+  function claimCard() {
+    var rows = claimRows(90), tot = rows.reduce(function (a, x) { return a + x.val; }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('مطالبة المورد بالتالف', 'Claim the supplier for waste') + '</h3>' + badge(money(tot), tot ? 'warn' : 'ok') + '</div>' +
+      '<p class="hint">' + A('توالف آخر 90 يوم مجموعة على المورد. اطبع المطالبة وسلّمها للمورد عشان تخصمها من فاتورته.', 'Waste from the last 90 days grouped by supplier. Print the claim and hand it to the supplier to deduct from their invoice.') + '</p>' +
+      table([{ h: A('المورد', 'Supplier') }, { h: A('أصناف', 'Items'), c: 'n' }, { h: A('وحدات', 'Units'), c: 'n' }, { h: A('قيمة التالف', 'Waste value'), c: 'n' }, { h: '', c: 'act' }],
+        rows.map(function (x) {
+          return ['<b>' + esc(supNameOf2(x.id)) + '</b>', num(x.n), num(SM.r3(x.qty)), money(x.val),
+            '<button class="btn ghost sm" data-x3="wclaim" data-id="' + esc(x.id) + '">' + ic('print') + ' ' + A('مطالبة', 'Claim') + '</button>'];
+        }), { empty: A('مفيش توالف في آخر 90 يوم', 'No waste in the last 90 days') }) + '</div>';
+  }
+  function printClaim(sid) {
+    var rows = claimRows(90).filter(function (x) { return x.id === sid; })[0];
+    if (!rows) return;
+    var detail = [];
+    DB().waste.forEach(function (w) {
+      if (w.ts < Date.now() - 90 * 86400e3) return;
+      var p = SM.prod(w.pid); if (!p || (p.sup || '') !== sid) return;
+      detail.push([esc(SM.dtF(w.ts)), pname(p), qtyS(w.qty), money(SM.r2(w.qty * (w.cost || SM.costOf(p)))), esc(t('wr_' + w.reason))]);
+    });
+    X.pfOpen(A('مطالبة تالف', 'Waste claim'), function () {
+      return '<h2 style="margin:0 0 4px">' + A('مطالبة بتالف بضاعة', 'Waste claim') + '</h2>' +
+        '<div style="color:#555;font-size:13px;margin-bottom:8px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        '<div style="font-size:15px;margin-bottom:10px">' + A('المورد', 'Supplier') + ': <b>' + esc(supNameOf2(sid)) + '</b></div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+        [A('التاريخ', 'Date'), t('product'), t('qty'), A('القيمة', 'Value'), A('السبب', 'Reason')].map(function (h) { return '<th style="text-align:start;border-bottom:1px solid #ccc;padding:4px">' + h + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + detail.map(function (r) {
+          return '<tr>' + r.map(function (c) { return '<td style="border-bottom:1px solid #eee;padding:4px">' + c + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>' +
+        '<div style="margin-top:12px;font-size:15px">' + A('الإجمالي المطلوب خصمه', 'Total to deduct') + ': <b>' + money(rows.val) + '</b></div>' +
+        '<div style="margin-top:24px;font-size:12px;color:#555">' + A('توقيع المستلم', 'Received by') + ': ______________________</div>';
+    }, { start: 'a4' });
+  }
+
+  /* ================= 133: waste by section ================= */
+  function wasteCatCard() {
+    var from = Date.now() - 30 * 86400e3, by = {}, tot = 0;
+    DB().waste.forEach(function (w) {
+      if (w.ts < from) return;
+      var p = SM.prod(w.pid); if (!p) return;
+      var c = p.cat || 'other';
+      var v = w.qty * (w.cost || SM.costOf(p));
+      by[c] = (by[c] || 0) + v; tot += v;
+    });
+    var rows = Object.keys(by).map(function (k) { return { cat: k, v: by[k] }; }).sort(function (a, b) { return b.v - a.v; });
+    var worst = rows[0];
+    return '<div class="card"><div class="cardhead"><h3>' + A('توالف كل قسم', 'Waste by section') + '</h3>' + (worst ? badge(A('أكبر خسارة: ', 'Biggest: ') + catName(worst.cat), 'bad') : '') + '</div>' +
+      '<p class="hint">' + A('آخر 30 يوم. تعرف أي قسم بيضيّع أكتر وتتابع مع المسؤول عنه.', 'Last 30 days. See which section loses the most and follow up with whoever runs it.') + '</p>' +
+      (rows.length ? bars(rows.map(function (x) { return { label: catName(x.cat), v: x.v, title: catName(x.cat) + ' — ' + money(x.v) }; }), A('توالف كل قسم', 'Waste by section')) : '') +
+      table([{ h: A('القسم', 'Section') }, { h: A('قيمة التالف', 'Waste value'), c: 'n' }, { h: A('النصيب', 'Share'), c: 'n' }],
+        rows.map(function (x) { return ['<b>' + esc(catName(x.cat)) + '</b>', money(x.v), tot ? pct(x.v / tot * 100) : '-']; }), { empty: A('مفيش توالف في آخر 30 يوم', 'No waste in the last 30 days') }) + '</div>';
+  }
+  function catName(id) {
+    var i; for (i = 0; i < SM.CATS.length; i++) if (SM.CATS[i][0] === id) return SM.CATS[i][SM.isAr() ? 1 : 2];
+    return id || '-';
+  }
+  var oldWaste = V.waste.render;
+  V.waste.render = function () { return oldWaste.apply(this, arguments) + claimCard() + wasteCatCard(); };
+
+  /* ================= 74: quick sell row on the POS ================= */
+  function topSellers(n) {
+    var from = Date.now() - 30 * 86400e3, q = {};
+    DB().sales.forEach(function (s) {
+      if (s.ts < from || s.status !== 'done') return;
+      (s.lines || []).forEach(function (l) { q[l.pid] = (q[l.pid] || 0) + l.qty; });
+    });
+    var ids = Object.keys(q).sort(function (a, b) { return q[b] - q[a]; }), out = [];
+    ids.forEach(function (id) {
+      if (out.length >= n) return;
+      var p = SM.prod(id);
+      if (p && p.active !== false) out.push(p);
+    });
+    if (out.length < n) {
+      DB().products.forEach(function (p) { if (out.length < n && p.active !== false && out.indexOf(p) < 0) out.push(p); });
+    }
+    return out;
+  }
+  var oldPos = V.pos.render;
+  V.pos.render = function () {
+    var html = oldPos.apply(this, arguments), top = topSellers(8);
+    if (!top.length) return html;
+    var strip = '<div class="qrow" role="group" aria-label="' + esc(A('الأكثر مبيعًا', 'Best sellers')) + '"><span class="qh">' + ic('star') + ' ' + A('الأكثر مبيعًا', 'Best sellers') + '</span>' +
+      top.map(function (p) {
+        var av = SM.stockTotal(p.id);
+        return '<button type="button" class="tile q' + (av <= 0 ? ' out' : '') + '" data-pid="' + p.id + '" style="--c:' + SM.catColor(p.cat) + '"><span class="tn">' + pname(p) + '</span><span class="tp">' + money(SM.unitPrice(p, '')) + '</span></button>';
+      }).join('') + '</div>';
+    return html.replace('<div class="tiles">', strip + '<div class="tiles">');
+  };
 
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
@@ -484,6 +620,7 @@
       if (!inp || !c3) return;
       c3.limit = Math.max(0, SM.r2(X.readNum(inp))); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
     }
+    if (act === 'wclaim') { printClaim(id); e.preventDefault(); return; }
     if (act === 'psprint') {
       var sel = document.getElementById('ps_v'); if (!sel) return;
       var pr = SM.prod(sel.value); if (pr) printPoster(pr); e.preventDefault(); return;
@@ -497,7 +634,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 7, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 8, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

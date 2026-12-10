@@ -421,10 +421,10 @@
       var q = S.q, rows = (q ? searchProducts(q) : db.products.slice()).filter(function (p) {
         if (S.cat && p.cat !== S.cat) return false; if (S.st === 'low') return SM.isLow(p) && SM.stockTotal(p.id) > 0; if (S.st === 'out') return p.active && SM.stockTotal(p.id) <= 0; if (S.st === 'inactive') return !p.active; return true;
       });
-      return table([{ h: t('barcode') }, { h: t('product') }, { h: t('category') }, { h: t('price'), c: 'n' }, { h: t('cost'), c: 'n' }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }, { h: '', c: 'act' }],
+      return table([{ h: t('barcode') }, { h: t('product') }, { h: t('category') }, { h: t('price'), c: 'n' }, { h: t('cost'), c: 'n' }, { h: t('pack_price'), c: 'n' }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }, { h: '', c: 'act' }],
         rows.map(function (p) {
-          var r = ['<div class="bcmini">' + SM.bcSVG(p.code, 6, 'mini') + '<span class="cd">' + esc(p.code) + '</span></div>', '<b>' + pname(p) + '</b><div class="sub">' + esc(L(p.name.slice().reverse())) + '</div>',
-            '<span class="catdot" style="background:' + SM.catColor(p.cat) + '"></span>' + esc(SM.catName(p.cat)), money(p.price), money(p.cost), qtyS(SM.stock(p.id, 'floor')), qtyS(SM.stock(p.id, 'room')), p.active ? stockBadge(p) : badge(t('inactive'), ''),
+          var r = ['<div class="bcmini">' + SM.bcSVG(p.code, 6, 'mini') + '<span class="cd">' + esc(p.code) + '</span></div>', '<b>' + pname(p) + '</b><div class="sub">' + esc(L(p.name.slice().reverse())) + ((p.pack || 1) > 1 ? ' · ' + num(p.pack) + ' ' + t('per_pack') : '') + '</div>',
+            '<span class="catdot" style="background:' + SM.catColor(p.cat) + '"></span>' + esc(SM.catName(p.cat)), money(p.price), money(p.cost), ((p.pack || 1) > 1 ? money(p.price * p.pack) : '—'), qtyS(SM.stock(p.id, 'floor')), qtyS(SM.stock(p.id, 'room')), p.active ? stockBadge(p) : badge(t('inactive'), ''),
             '<button class="btn ghost sm" data-act="edit" data-id="' + p.id + '">' + ic('edit') + t('edit') + '</button>'];
           r.attr = 'data-id="' + p.id + '"'; return r;
         }), { empty: t('no_products') });
@@ -461,7 +461,7 @@
       field(t('name_ar'), '<input id="f_n0" value="' + esc(p.name[0]) + '" lang="ar" dir="rtl">') + field(t('name_en'), '<input id="f_n1" value="' + esc(p.name[1]) + '" lang="en" dir="ltr">') +
       field(t('category'), '<select id="f_cat">' + catOpts(p.cat) + '</select>') + field(t('unit'), '<select id="f_unit">' + opts([['pc', t('unit_pc')], ['kg', t('unit_kg')]], p.unit) + '</select>') +
       field(t('cost'), '<input id="f_cost" type="number" step="0.01" min="0" value="' + p.cost + '">') + field(t('price'), '<input id="f_price" type="number" step="0.01" min="0" value="' + p.price + '">') +
-      field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') + field(t('exp_date'), '<input id="f_exp" type="date" value="' + esc(p.exp || '') + '">', '', t('exp_date_hint')) +
+      field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') + field(t('exp_date'), '<input id="f_exp" type="date" value="' + esc(p.exp || '') + '">', '', t('exp_date_hint')) + field(t('pack_label'), '<input id="f_pack" type="number" min="1" step="1" value="' + (p.pack || 1) + '">', '', t('pack_hint')) +
       (isNew ? field(t('open_floor'), '<input id="f_sf" type="number" step="any" min="0" value="0">') + field(t('open_room'), '<input id="f_sr" type="number" step="any" min="0" value="0">') : '') +
       '<label class="chk full"><input id="f_tax" type="checkbox"' + (p.tax ? ' checked' : '') + '> ' + t('taxable', num(db.settings.vat) + '%') + '</label>' +
       '<label class="chk full"><input id="f_act" type="checkbox"' + (p.active ? ' checked' : '') + '> ' + t('active_sell') + '</label></div><div class="formerr" id="ferr" role="alert"></div>';
@@ -489,7 +489,7 @@
       var dup = SM.byCode(code); if (dup && dup !== p) return err(t('err_code_dup', L(dup.name)), '#f_code');
       if (!n0 && !n1) return err(t('err_name'), '#f_n0'); if (!n0) n0 = n1; if (!n1) n1 = n0;
       var price = readNum($('#f_price')), cost = readNum($('#f_cost')); if (price <= 0) return err(t('err_price'), '#f_price');
-      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, minF: readNum($('#f_minF')), minR: readNum($('#f_minR')), sup: $('#f_sup').value, exp: ($('#f_exp') ? $('#f_exp').value : ''), active: $('#f_act').checked };
+      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, minF: readNum($('#f_minF')), minR: readNum($('#f_minR')), sup: $('#f_sup').value, exp: ($('#f_exp') ? $('#f_exp').value : ''), pack: Math.max(1, Math.round(readNum($('#f_pack')) || 1)), active: $('#f_act').checked };
       o.min = Math.max(o.minF, o.minR);
       function commit() {
         if (isNew) {

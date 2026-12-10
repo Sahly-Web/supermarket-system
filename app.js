@@ -5,6 +5,9 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var db = SM.load();
+  var SS = window.SS;
+  if (SS) { SS.boot(db, SM.load.mirrored); SS.start(db); SS.registerSW(); }
+  SM.afterSync = function () { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).nodeName || '')) { try { rerender(); } catch (e) {} } };
   var V = {}, view = 'dash', S = {}; /* S = per-view UI state */
   var cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 };
   var posMsg = null;
@@ -175,6 +178,7 @@
       '<header class="appbar"><button type="button" class="iconbtn navtoggle" id="navToggle" aria-label="' + esc(t('menu')) + '">' + ic('menu') + '</button>' +
       '<a class="brand" href="#/dash"><span class="mark">' + ic('box') + '</span><span class="brandtxt"><b>' + t('brand') + '</b><i>' + t('brand_sub') + '</i></span></a>' +
       '<span class="sp"></span><span class="shiftchip" id="shiftChip"></span>' +
+      '<button type="button" class="syncchip" id="syncChip" title="' + esc(t('sync_settings')) + '"></button>' +
       '<div class="langsw" role="group" aria-label="' + esc(t('language')) + '"><button type="button" data-lang="ar" class="' + (ar ? 'on' : '') + '" lang="ar">العربية</button><button type="button" data-lang="en" class="' + (!ar ? 'on' : '') + '" lang="en">English</button></div>' +
       '<a class="btn ghost sm hide-s" href="https://sahly-web.github.io/sahlyweb/">' + t('site') + '</a></header>' +
       '<div class="shell"><aside class="side" id="side"><nav aria-label="' + esc(t('sections')) + '">' + NAV.map(function (n) {
@@ -209,6 +213,45 @@
   }
   function rerender() { var y = window.scrollY; var m = $('#main'); m.innerHTML = V[view].render(); if (V[view].bind) V[view].bind(m); updateShiftChip(); window.scrollTo(0, y); if (view === 'pos') focusScan(); }
   window.addEventListener('hashchange', function () { var n = routeFromHash(); if (n !== view) show(n); });
+  function paintSync(st) {
+    var el = document.getElementById('syncChip'); if (!el) return;
+    var txt, cls;
+    if (!st || !st.enabled) { el.className = 'syncchip'; el.textContent = t('sync_off'); el.title = t('sync_settings'); return; }
+    if (!st.online) { txt = t('sync_offline'); cls = 'off'; }
+    else if (st.pending) { txt = t('sync_pending'); cls = 'wait'; }
+    else if (st.error) { txt = t('sync_error'); cls = 'warn'; }
+    else { txt = t('sync_ok'); cls = 'ok'; }
+    el.className = 'syncchip ' + cls;
+    el.textContent = txt;
+    el.title = st.lastPush ? t('sync_last', SM.timeF(st.lastPush)) : '';
+  }
+  if (SS) SS.on(paintSync);
+  function syncSettings() {
+    var c = SS ? SS.config() : { url: '', token: '', enabled: false };
+    var body = field(t('sync_url'), '<input id="sy_u" class="ltr" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(c.url || '') + '">', 'full', t('sync_hint')) +
+      field(t('sync_token'), '<input id="sy_t" class="ltr" dir="ltr" value="' + esc(c.token || '') + '">', 'full', t('sync_token_hint')) +
+      '<div class="hint">' + (c.enabled ? t('sync_on') : t('sync_off')) + '</div><div class="formerr" id="ferr" role="alert"></div>';
+    var foot = [{ label: t('sync_save'), cls: 'pri', fn: save }];
+    if (c.enabled) foot.push({ label: t('sync_disable'), cls: 'ghost', fn: function () { SS.setConfig({ enabled: false }); closeModal(); toast(t('sync_off')); } });
+    foot.push({ label: t('cancel'), cls: 'ghost', fn: closeModal });
+    modal({ title: t('sync_settings'), body: body, foot: foot });
+    function save() {
+      var u = document.getElementById('sy_u').value.trim();
+      var k = document.getElementById('sy_t').value.trim();
+      var fe = document.getElementById('ferr');
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) { fe.textContent = t('sync_bad_url'); return; }
+      if (k.length < 12) { fe.textContent = t('sync_bad_token'); return; }
+      SS.setConfig({ url: u, token: k, enabled: true });
+      if (SS.start) SS.start(SM.db());
+      closeModal();
+      toast(t('sync_saved'));
+      SS.flush().then(function () { return SS.pull(); });
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var c = e.target && e.target.closest ? e.target.closest('#syncChip') : null;
+    if (c) syncSettings();
+  });
   function go(n) { if (location.hash !== '#/' + n) location.hash = '#/' + n; else show(n); }
 
   /* ---------- print system (A4 / A5 / thermal 80 / thermal 58) ---------- */
@@ -592,12 +635,12 @@
     },
     lowList: function () {
       var vel = invVel(30), sel = S.sel || {}, q = S.q ? searchProducts(S.q).map(function (p) { return p.id; }) : null;
-      var shelf = [], room = [];
+      var inc = onOrder(), shelf = [], room = [];
       db.products.forEach(function (p) {
         if (!p.active) return; if (q && q.indexOf(p.id) < 0) return;
         var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room'), tot = SM.stockTotal(p.id), daily = (vel[p.id] || 0) / 30;
         if (SM.isLowAt(p, 'floor')) shelf.push({ p: p, f: f, rm: rm, refill: shelfRefill(p) });
-        if (SM.isLowAt(p, 'room')) room.push({ p: p, rm: rm, tot: tot, daily: daily, days: daily > 0 ? tot / daily : null, sug: lowSuggest(p, tot, daily) });
+        if (SM.isLowAt(p, 'room')) room.push({ p: p, rm: rm, tot: tot, daily: daily, days: daily > 0 ? tot / daily : null, onOrder: inc[p.id] || 0, sug: lowSuggest(p, tot, daily, inc[p.id] || 0) });
       });
       shelf.sort(function (a, b) { return a.f - b.f; });
       room.sort(function (a, b) { return (a.days === null ? 1e9 : a.days) - (b.days === null ? 1e9 : b.days); });
@@ -609,20 +652,21 @@
               x.refill > 0 ? '<button class="btn ghost sm" data-act="tofloor" data-id="' + x.p.id + '">' + ic('swap') + t('move_to_shelf') + '</button>' : '<span class="sub">' + t('nothing_in_room') + '</span>'];
           }), { empty: t('no_shelf_short') }) + '</div>';
       var roomCard = '<div class="card"><div class="cardhead"><h3>' + t('room_short') + ' <span class="sub">(' + num(room.length) + ')</span></h3><span class="sub">' + esc(t('room_short_hint')) + '</span></div>' +
-        table([{ h: '' }, { h: t('product') }, { h: t('loc_room'), c: 'n' }, { h: t('room_min'), c: 'n' }, { h: t('avg_daily'), c: 'n' }, { h: t('days_left'), c: 'n' }, { h: t('suggest_qty'), c: 'n' }],
+        table([{ h: '' }, { h: t('product') }, { h: t('loc_room'), c: 'n' }, { h: t('room_min'), c: 'n' }, { h: t('avg_daily'), c: 'n' }, { h: t('days_left'), c: 'n' }, { h: t('on_order'), c: 'n' }, { h: t('suggest_qty'), c: 'n' }],
           room.map(function (x) {
             return ['<input type="checkbox" class="chk" data-sel="' + x.p.id + '"' + (sel[x.p.id] ? ' checked' : '') + ' aria-label="' + esc(t('select')) + '">',
               '<b>' + pname(x.p) + '</b><div class="sub cd">' + esc(x.p.code) + '</div>',
               '<b class="' + (x.rm <= 0 ? 'neg' : '') + '">' + qtyS(x.rm) + '</b>', qtyS(SM.thr(x.p, 'room')),
               x.daily ? num(x.daily, 2) : '—',
               x.days === null ? '<span class="sub">' + t('no_sales_30') + '</span>' : '<b class="' + (x.days < 7 ? 'neg' : '') + '">' + num(Math.floor(x.days)) + '</b>',
-              '<b>' + qtyS(x.sug) + '</b>'];
+              x.onOrder ? '<b class="pos">' + qtyS(x.onOrder) + '</b>' : '<span class="sub">—</span>',
+              x.sug ? '<b>' + qtyS(x.sug) + '</b>' : badge(t('covered_by_order'), 'ok')];
           }), { empty: t('no_room_short') }) + '</div>';
       return '<div class="two">' + shelfCard + roomCard + '</div>' +
         '<div class="tfoot">' + t('low_total') + ': ' + t('shelf_short') + ' <b>' + num(shelf.length) + '</b> · ' + t('room_short') + ' <b>' + num(room.length) + '</b></div>';
     },
     repData: function () {
-      var vel = invVel(30);
+      var vel = invVel(30), dvel = invVel(S.deadDays || 30);
       var o = { cost: 0, retail: 0, units: 0, items: 0, low: 0, lowF: 0, lowR: 0, zero: 0, deadVal: 0, cats: {}, top: [], dead: [], mv: {} };
       db.products.forEach(function (p) {
         if (!p.active) return;
@@ -636,7 +680,7 @@
         if (SM.stockTotal(p.id) <= 0) o.zero++;
         if (q > 0) {
           o.top.push({ p: p, q: q, val: q * p.cost });
-          if (!(vel[p.id] > 0)) { o.dead.push({ p: p, q: q, val: q * p.cost }); o.deadVal += q * p.cost; }
+          if (!(dvel[p.id] > 0)) { o.dead.push({ p: p, q: q, val: q * p.cost }); o.deadVal += q * p.cost; }
         }
       });
       o.top.sort(function (a, b) { return b.val - a.val; });
@@ -691,7 +735,9 @@
         '<div class="card"><div class="cardhead"><h3>' + t('top_value') + '</h3></div>' +
         table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }],
           d.top.slice(0, 10).map(function (x) { return [pname(x.p), qtyS(x.q), money(x.val)]; }), { empty: t('no_data') }) + '</div>' +
-        '<div class="card"><div class="cardhead"><h3>' + t('dead_stock') + '</h3><span class="sub">' + esc(t('dead_stock_hint')) + '</span></div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('dead_stock') + '</h3><span class="sub">' + esc(t('dead_stock_hint_n', num(S.deadDays || 30))) + '</span><span class="deadpick">' + [30, 60, 90].map(function (d) {
+          return '<button class="chip' + ((S.deadDays || 30) === d ? ' on' : '') + '" data-dead="' + d + '">' + num(d) + ' ' + t('days_word') + '</button>';
+        }).join('') + '</span></div>' +
         table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }],
           d.dead.slice(0, 10).map(function (x) { return [pname(x.p), qtyS(x.q), money(x.val)]; }), { empty: t('all_good') }) + '</div>';
     },
@@ -700,6 +746,7 @@
       m.addEventListener('click', function (e) {
         var tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.q = ''; rerender(); return; }
         var dc = e.target.closest('[data-day]'); if (dc) { S.day = dc.dataset.day; rerender(); return; }
+        var dd = e.target.closest('[data-dead]'); if (dd) { S.deadDays = +dd.dataset.dead; rerender(); return; }
         var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
         if (a === 'transfer') transferForm(); else if (a === 'adjust') adjustForm(); else if (a === 'tr1') transferForm(b.dataset.id); else if (a === 'adj1') adjustForm(b.dataset.id)
         else if (a === 'hist') histModal(b.dataset.id);
@@ -730,9 +777,17 @@
     Object.keys(a.byProd).forEach(function (k) { v[k] = a.byProd[k].qty; });
     return v;
   }
-  function lowSuggest(p, tot, daily) {
+  function onOrder() {
+    var m = {};
+    (db.pos || []).forEach(function (po) {
+      if (po.status === 'received' || po.status === 'cancelled') return;
+      (po.lines || []).forEach(function (l) { m[l.pid] = (m[l.pid] || 0) + (+l.qty || 0); });
+    });
+    return m;
+  }
+  function lowSuggest(p, tot, daily, incoming) {
     var need = Math.max(SM.thr(p, 'room') * 2 - tot, daily * 14 - tot, 1);
-    return Math.max(1, Math.ceil(need));
+    return Math.max(0, Math.ceil(need - (+incoming || 0)));
   }
   function shelfRefill(p) {
     var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room');
@@ -748,10 +803,11 @@
     SM.save(); toast(t('moved_to_shelf', qtyS(q)), 'ok'); rerender();
   }
   function poFromLow() {
-    var vel = invVel(30), bySup = {}, n = 0;
+    var vel = invVel(30), inc = onOrder(), bySup = {}, n = 0;
     db.products.forEach(function (p) {
       if (!p.active || !S.sel || !S.sel[p.id]) return;
-      var tot = SM.stockTotal(p.id), sug = lowSuggest(p, tot, (vel[p.id] || 0) / 30);
+      var tot = SM.stockTotal(p.id), sug = lowSuggest(p, tot, (vel[p.id] || 0) / 30, inc[p.id] || 0);
+      if (sug <= 0) return;
       var sup = p.sup || (db.suppliers[0] && db.suppliers[0].id) || 's1';
       (bySup[sup] = bySup[sup] || []).push({ pid: p.id, qty: sug, cost: p.cost });
       n++;
@@ -765,12 +821,12 @@
     S.sel = {}; SM.save(); toast(t('po_created', num(n)), 'ok'); go('purchases');
   }
   function expLow() {
-    var vel = invVel(30), rows = [['location', 'code', 'product', 'on_hand_there', 'min_there', 'avg_per_day', 'days_left', 'suggested']];
+    var vel = invVel(30), rows = [['location', 'code', 'product', 'on_hand_there', 'min_there', 'avg_per_day', 'days_left', 'on_order', 'suggested']];
     db.products.forEach(function (p) {
       if (!p.active) return;
       var tot = SM.stockTotal(p.id), daily = (vel[p.id] || 0) / 30;
-      if (SM.isLowAt(p, 'floor')) rows.push(['floor', p.code, L(p.name), SM.stock(p.id, 'floor'), SM.thr(p, 'floor'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', shelfRefill(p)]);
-      if (SM.isLowAt(p, 'room')) rows.push(['stockroom', p.code, L(p.name), SM.stock(p.id, 'room'), SM.thr(p, 'room'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', lowSuggest(p, tot, daily)]);
+      if (SM.isLowAt(p, 'floor')) rows.push(['floor', p.code, L(p.name), SM.stock(p.id, 'floor'), SM.thr(p, 'floor'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', '', shelfRefill(p)]);
+      if (SM.isLowAt(p, 'room')) rows.push(['stockroom', p.code, L(p.name), SM.stock(p.id, 'room'), SM.thr(p, 'room'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', onOrder()[p.id] || 0, lowSuggest(p, tot, daily, onOrder()[p.id] || 0)]);
     });
     SM.download('shortages.csv', SM.csv(rows));
   }

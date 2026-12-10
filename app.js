@@ -413,10 +413,38 @@
   }
 
   /* ================= PRODUCTS ================= */
+  /* ---- bulk price edit + price log (تعديل أسعار جماعي) ---- */
+  function bulkForm() {
+    var st = { cat: S.cat || '', dir: 'up', pct: 5, step: 0.25 };
+    modal({ title: t('bulk_btn'), wide: true, body: '<div class="grid2">' + field(t('category'), '<select id="b_c">' + catOpts(st.cat, true) + '</select>') + field(t('bulk_dir'), '<select id="b_d">' + opts([['up', t('bulk_up')], ['down', t('bulk_down')]], 'up') + '</select>') +
+      field(t('bulk_pct'), '<input id="b_p" type="number" min="0" max="100" step="0.5" value="5">') + field(t('bulk_round'), '<select id="b_s">' + opts([[0.25, t('bulk_r25')], [0.5, t('bulk_r50')], [1, t('bulk_r1')], [0, t('bulk_r0')]], 0.25) + '</select>') +
+      '</div><div id="b_pv"></div><div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('bulk_apply'), cls: 'pri', id: 'b_go', fn: apply }, { label: t('cancel'), cls: 'ghost', fn: closeModal }], onOpen: function (el) {
+        var draw = function () {
+          st.cat = $('#b_c', el).value; st.dir = $('#b_d', el).value; st.pct = Math.max(0, Math.min(100, readNum($('#b_p', el)))); st.step = +$('#b_s', el).value; st.plan = SM.bulkPlan(st.cat, st.dir, st.pct, st.step);
+          var below = st.plan.filter(function (x) { return x.nw < x.p.cost; }).length;
+          $('#b_pv', el).innerHTML = '<p class="msg">' + t('bulk_count', num(st.plan.length)) + (below ? ' · <b class="neg">' + t('bulk_below', num(below)) + '</b>' : '') + '</p>' +
+            '<div class="tw"><table class="tbl"><thead><tr><th>' + t('product') + '</th><th class="n">' + t('plog_old') + '</th><th class="n">' + t('plog_new') + '</th></tr></thead><tbody>' + st.plan.slice(0, 6).map(function (x) { return '<tr><td>' + pname(x.p) + '</td><td class="n">' + money(x.old) + '</td><td class="n"><b>' + money(x.nw) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' + (st.plan.length > 6 ? '<p class="hint">' + t('bulk_more', num(st.plan.length - 6)) + '</p>' : '');
+          $('#b_go', el).disabled = !st.plan.length || !(st.pct > 0);
+        };
+        el.addEventListener('input', draw); el.addEventListener('change', draw); draw();
+      } });
+    function apply() {
+      if (!st.plan || !st.plan.length || !(st.pct > 0)) return; var n = st.plan.length;
+      SM.bulkApply(st.plan, 'bulk'); closeModal(); toast(t('bulk_done', num(n)), 'ok'); rerender();
+    }
+  }
+  function priceLogView() {
+    var log = db.priceLog || [], batches = {}; log.forEach(function (r) { if (r.batch && r.via === 'bulk') batches[r.batch] = (batches[r.batch] || 0) + 1; });
+    var lastB = log.filter(function (r) { return r.via === 'bulk'; })[0];
+    var rows = log.slice(0, 80).map(function (r) { return '<tr><td>' + esc(SM.timeF ? SM.dateF(r.ts) + ' ' + SM.timeF(r.ts) : '') + '</td><td>' + esc(r.who) + '</td><td>' + esc(L(r.name)) + '</td><td class="n">' + money(r.old) + '</td><td class="n"><b>' + money(r.nw) + '</b></td><td>' + t('plog_via_' + r.via) + '</td></tr>'; }).join('');
+    modal({ title: t('plog_btn'), wide: true, body: log.length ? '<div class="tw"><table class="tbl plog"><thead><tr><th>' + t('plog_when') + '</th><th>' + t('plog_who') + '</th><th>' + t('product') + '</th><th class="n">' + t('plog_old') + '</th><th class="n">' + t('plog_new') + '</th><th>' + t('plog_via') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">' + t('plog_empty') + '</p>',
+      foot: (lastB ? [{ label: t('bulk_undo'), cls: 'ghost', id: 'b_undo', fn: function () { confirmBox(t('bulk_undo_confirm', num(batches[lastB.batch])), function () { var n = SM.bulkUndo(lastB.batch); toast(t('bulk_undone', num(n)), 'ok'); rerender(); }); } }] : []).concat([{ label: t('close'), cls: 'ghost', fn: closeModal }]) });
+  }
+
   V.products = {
     render: function () {
       S.q = S.q || ''; S.cat = S.cat || ''; S.st = S.st || '';
-      return head('nav_products', 'products_sub', '<button class="btn ghost" data-act="exp">' + ic('download') + t('export_csv') + '</button><button class="btn pri" data-act="new">' + ic('plus') + t('add_product') + '</button>') +
+      return head('nav_products', 'products_sub', '<button class="btn ghost" data-act="bulk">' + ic('edit') + t('bulk_btn') + '</button><button class="btn ghost" data-act="plog">' + ic('shifts') + t('plog_btn') + '</button><button class="btn ghost" data-act="exp">' + ic('download') + t('export_csv') + '</button><button class="btn pri" data-act="new">' + ic('plus') + t('add_product') + '</button>') +
         '<div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_products')) + '" value="' + esc(S.q) + '" autocomplete="off"></div>' +
         '<select id="fcat" aria-label="' + esc(t('category')) + '">' + catOpts(S.cat, true) + '</select><select id="fst" aria-label="' + esc(t('status')) + '">' + opts([['', t('all_status')], ['low', t('st_low')], ['out', t('st_out')], ['inactive', t('inactive')]], S.st) + '</select></div><div id="res">' + this.list() + '</div></div>';
     },
@@ -441,7 +469,7 @@
       m.addEventListener('click', function (e) {
         var b = e.target.closest('[data-act]'); if (!b) return;
         if (b.dataset.act === 'new') productForm(null); else if (b.dataset.act === 'edit') productForm(SM.prod(b.dataset.id));
-        else if (b.dataset.act === 'exp') exportProducts();
+        else if (b.dataset.act === 'exp') exportProducts(); else if (b.dataset.act === 'bulk') bulkForm(); else if (b.dataset.act === 'plog') priceLogView();
       });
     }
   };
@@ -510,7 +538,7 @@
         if (isNew) {
           o.id = SM.id('p', 'prod'); db.products.push(o); db.stock[o.id] = { floor: 0, room: 0 };
           var sf = readNum($('#f_sf')), sr = readNum($('#f_sr')); if (sf > 0) SM.move(o.id, 'floor', sf, 'opening', '', ''); if (sr > 0) SM.move(o.id, 'room', sr, 'opening', '', '');
-        } else Object.keys(o).forEach(function (k) { p[k] = o[k]; });
+        } else { if (Math.abs((p.price || 0) - o.price) > 0.0049) SM.logPrice(p, p.price, o.price, 'edit'); Object.keys(o).forEach(function (k) { p[k] = o[k]; }); }
         SM.save(); closeModal(); toast(t('saved'), 'ok'); rerender();
       }
       if (o.price < o.cost && o.cost > 0) { closeModal(); confirmBox(t('warn_below_cost'), function () { commit(); }); return; }

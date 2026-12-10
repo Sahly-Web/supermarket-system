@@ -29,7 +29,7 @@
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', print: '<path d="M7 9V3h10v6"/><path d="M7 17H4v-7h16v7h-3"/><path d="M7 14h10v7H7z"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>', pause: '<path d="M8 5v14M16 5v14"/>', check: '<path d="M5 12l4 4 10-10"/>',
-    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', download: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', download: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
     cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>',
     chev: '<path d="M9 6l6 6-6 6"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'
   };
@@ -140,8 +140,12 @@
   function supName(id) { var s = SM.find('suppliers', id); return s ? esc(L(s.name)) : '-'; }
   function custName(id) { var c = id && SM.find('customers', id); return c ? esc(L(c.name)) : t('walkin'); }
   function stockBadge(p) {
-    var tot = SM.stockTotal(p.id);
-    if (tot < 0) return badge(t('st_neg'), 'bad'); if (tot === 0) return badge(t('st_out'), 'bad'); if (tot <= p.min) return badge(t('st_low'), 'warn'); return badge(t('st_ok'), 'ok');
+    var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room'), ll = SM.lowLocs(p);
+    if (f < 0 || rm < 0) return badge(t('st_neg'), 'bad');
+    if (f <= 0 && rm <= 0) return badge(t('st_out'), 'bad');
+    if (ll.length === 2) return badge(t('st_low_both'), 'warn');
+    if (ll.length === 1) return badge(t(ll[0] === 'floor' ? 'st_low_shelf' : 'st_low_room'), 'warn');
+    return badge(t('st_ok'), 'ok');
   }
   function debounce(fn, ms) { var h; return function () { var a = arguments, s = this; clearTimeout(h); h = setTimeout(function () { fn.apply(s, a); }, ms); }; }
   function normAr(s) { return String(s || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim(); }
@@ -174,7 +178,8 @@
       '<div class="langsw" role="group" aria-label="' + esc(t('language')) + '"><button type="button" data-lang="ar" class="' + (ar ? 'on' : '') + '" lang="ar">العربية</button><button type="button" data-lang="en" class="' + (!ar ? 'on' : '') + '" lang="en">English</button></div>' +
       '<a class="btn ghost sm hide-s" href="https://sahly-web.github.io/sahlyweb/">' + t('site') + '</a></header>' +
       '<div class="shell"><aside class="side" id="side"><nav aria-label="' + esc(t('sections')) + '">' + NAV.map(function (n) {
-        return '<a class="navitem" href="#/' + n[0] + '" data-view="' + n[0] + '">' + ic(n[0]) + '<span>' + t(n[1]) + '</span></a>';
+        var nlow = n[0] === 'inventory' ? db.products.filter(function (p) { return SM.isLow(p); }).length : 0;
+        return '<a class="navitem" href="#/' + n[0] + '" data-view="' + n[0] + '">' + ic(n[0]) + '<span>' + t(n[1]) + '</span>' + (nlow ? '<b class="navbadge" title="' + esc(t('low_badge')) + '">' + num(nlow) + '</b>' : '') + '</a>';
       }).join('') + '</nav><div class="side-note"><b>' + t('demo_title') + '</b><p>' + t('side_note') + '</p></div></aside>' +
       '<div class="scrim" id="scrim"></div><main id="main" tabindex="-1"></main></div><div id="toasts" aria-live="polite"></div>';
     $('#navToggle').addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
@@ -379,8 +384,8 @@
     }
   };
   function exportProducts() {
-    var rows = [['code', 'name_ar', 'name_en', 'category', 'unit', 'cost', 'price', 'taxable', 'min', 'floor', 'stockroom', 'active']];
-    db.products.forEach(function (p) { rows.push([p.code, p.name[0], p.name[1], p.cat, p.unit, p.cost, p.price, p.tax ? 1 : 0, p.min, SM.stock(p.id, 'floor'), SM.stock(p.id, 'room'), p.active ? 1 : 0]); });
+    var rows = [['code', 'name_ar', 'name_en', 'category', 'unit', 'cost', 'price', 'taxable', 'shelf_min', 'room_min', 'floor', 'stockroom', 'active']];
+    db.products.forEach(function (p) { rows.push([p.code, p.name[0], p.name[1], p.cat, p.unit, p.cost, p.price, p.tax ? 1 : 0, SM.thr(p, 'floor'), SM.thr(p, 'room'), SM.stock(p.id, 'floor'), SM.stock(p.id, 'room'), p.active ? 1 : 0]); });
     SM.download('products.csv', SM.csv(rows));
   }
   function nextCode() {
@@ -389,7 +394,7 @@
     return c;
   }
   function productForm(p) {
-    var isNew = !p; p = p || { code: '', name: ['', ''], cat: 'staples', unit: 'pc', cost: 0, price: 0, tax: false, min: db.settings.lowDefault, sup: 's1', active: true };
+    var isNew = !p; p = p || { code: '', name: ['', ''], cat: 'staples', unit: 'pc', cost: 0, price: 0, tax: false, min: db.settings.lowDefault, minF: Math.max(1, Math.round(db.settings.lowDefault / 2)), minR: db.settings.lowDefault, sup: 's1', active: true };
     var sups = db.suppliers.map(function (s) { return [s.id, L(s.name)]; });
     var body = '<div class="grid2">' +
       '<div class="full scanreg"><label class="fld"><span>' + t('barcode') + ' — ' + t('scan_register') + '</span><div class="inrow">' + ic('labels') + '<input id="f_code" class="ltr bigin" data-autofocus data-noenter value="' + esc(isNew ? '' : p.code) + '" maxlength="30" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('scan_here')) + '"><button type="button" class="btn ghost sm" id="f_gen">' + t('generate_own') + '</button></div><small>' + t('code_hint') + '</small></label><div class="codestat" id="codestat" role="status"></div></div>' +
@@ -397,7 +402,7 @@
       field(t('name_ar'), '<input id="f_n0" value="' + esc(p.name[0]) + '" lang="ar" dir="rtl">') + field(t('name_en'), '<input id="f_n1" value="' + esc(p.name[1]) + '" lang="en" dir="ltr">') +
       field(t('category'), '<select id="f_cat">' + catOpts(p.cat) + '</select>') + field(t('unit'), '<select id="f_unit">' + opts([['pc', t('unit_pc')], ['kg', t('unit_kg')]], p.unit) + '</select>') +
       field(t('cost'), '<input id="f_cost" type="number" step="0.01" min="0" value="' + p.cost + '">') + field(t('price'), '<input id="f_price" type="number" step="0.01" min="0" value="' + p.price + '">') +
-      field(t('min_stock'), '<input id="f_min" type="number" step="1" min="0" value="' + p.min + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') +
+      field(t('shelf_min'), '<input id="f_minF" type="number" step="1" min="0" value="' + SM.thr(p, 'floor') + '">') + field(t('room_min'), '<input id="f_minR" type="number" step="1" min="0" value="' + SM.thr(p, 'room') + '">') + field(t('supplier'), '<select id="f_sup">' + opts(sups, p.sup) + '</select>') +
       (isNew ? field(t('open_floor'), '<input id="f_sf" type="number" step="any" min="0" value="0">') + field(t('open_room'), '<input id="f_sr" type="number" step="any" min="0" value="0">') : '') +
       '<label class="chk full"><input id="f_tax" type="checkbox"' + (p.tax ? ' checked' : '') + '> ' + t('taxable', num(db.settings.vat) + '%') + '</label>' +
       '<label class="chk full"><input id="f_act" type="checkbox"' + (p.active ? ' checked' : '') + '> ' + t('active_sell') + '</label></div><div class="formerr" id="ferr" role="alert"></div>';
@@ -425,7 +430,8 @@
       var dup = SM.byCode(code); if (dup && dup !== p) return err(t('err_code_dup', L(dup.name)), '#f_code');
       if (!n0 && !n1) return err(t('err_name'), '#f_n0'); if (!n0) n0 = n1; if (!n1) n1 = n0;
       var price = readNum($('#f_price')), cost = readNum($('#f_cost')); if (price <= 0) return err(t('err_price'), '#f_price');
-      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, min: readNum($('#f_min')), sup: $('#f_sup').value, active: $('#f_act').checked };
+      var o = { code: code, name: [n0, n1], cat: $('#f_cat').value, unit: $('#f_unit').value, cost: cost, price: price, tax: $('#f_tax').checked, minF: readNum($('#f_minF')), minR: readNum($('#f_minR')), sup: $('#f_sup').value, active: $('#f_act').checked };
+      o.min = Math.max(o.minF, o.minR);
       function commit() {
         if (isNew) {
           o.id = SM.id('p', 'prod'); db.products.push(o); db.stock[o.id] = { floor: 0, room: 0 };
@@ -537,11 +543,13 @@
   V.inventory = {
     render: function () {
       S.tab = S.tab || 'levels'; S.q = S.q || ''; S.cat = S.cat || ''; S.st = S.st || ''; S.mt = S.mt || '';
-      var low = db.products.filter(function (p) { return SM.isLow(p); }).length;
-      var tabs = '<div class="tabs" role="tablist">' + ['levels', 'moves'].map(function (k) { return '<button role="tab" class="tab' + (S.tab === k ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (S.tab === k) + '">' + t('inv_' + k) + '</button>'; }).join('') + '</div>';
+      var lowF = db.products.filter(function (p) { return SM.isLowAt(p, 'floor'); }).length;
+      var lowR = db.products.filter(function (p) { return SM.isLowAt(p, 'room'); }).length;
+      var low = lowF + lowR;
+      var tabs = '<div class="tabs" role="tablist">' + ['levels', 'moves', 'low', 'report', 'shortdays'].map(function (k) { return '<button role="tab" class="tab' + (S.tab === k ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (S.tab === k) + '">' + t('inv_' + k) + '</button>'; }).join('') + '</div>';
       return head('nav_inventory', 'inventory_sub', '<button class="btn ghost" data-act="adjust">' + ic('edit') + t('adjust_stock') + '</button><button class="btn pri" data-act="transfer">' + ic('swap') + t('transfer_stock') + '</button>') +
-        (low ? '<div class="alertbar">' + ic('alert') + '<span>' + t('low_alert', num(low)) + '</span><button class="btn sm ghost" data-act="showlow">' + t('show') + '</button><button class="btn sm ghost" data-act="po">' + t('create_po') + '</button></div>' : '') +
-        tabs + '<div class="card">' + (S.tab === 'levels' ? this.levels() : this.moves()) + '</div>';
+        (low ? '<div class="alertbar">' + ic('alert') + '<span>' + t('low_alert2', num(lowF), num(lowR)) + '</span><button class="btn sm ghost" data-act="showlow">' + t('show') + '</button><button class="btn sm ghost" data-act="po">' + t('create_po') + '</button></div>' : '') +
+        tabs + ((S.tab === 'levels' || S.tab === 'moves') ? '<div class="card">' + this[S.tab]() + '</div>' : this[S.tab]());
     },
     levels: function () {
       return '<div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_products')) + '" value="' + esc(S.q) + '" autocomplete="off"></div><select id="fcat" aria-label="' + esc(t('category')) + '">' + catOpts(S.cat, true) + '</select><select id="fst" aria-label="' + esc(t('status')) + '">' + opts([['', t('all_status')], ['low', t('st_low')], ['out', t('st_out')], ['neg', t('st_neg')]], S.st) + '</select><button class="btn ghost sm" data-act="exp">' + ic('download') + t('export_csv') + '</button></div><div id="res">' + this.levelList() + '</div>';
@@ -549,14 +557,18 @@
     levelList: function () {
       var rows = (S.q ? searchProducts(S.q) : db.products.slice()).filter(function (p) {
         if (!p.active) return false; if (S.cat && p.cat !== S.cat) return false; var tot = SM.stockTotal(p.id);
-        if (S.st === 'low') return tot <= p.min && tot > 0; if (S.st === 'out') return tot <= 0; if (S.st === 'neg') return tot < 0 || SM.stock(p.id, 'floor') < 0 || SM.stock(p.id, 'room') < 0; return true;
+        if (S.st === 'low') return SM.isLow(p) && tot > 0; if (S.st === 'out') return tot <= 0; if (S.st === 'neg') return tot < 0 || SM.stock(p.id, 'floor') < 0 || SM.stock(p.id, 'room') < 0; return true;
       });
       var val = 0; rows.forEach(function (p) { val += Math.max(0, SM.stockTotal(p.id)) * p.cost; });
-      return table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('total'), c: 'n' }, { h: t('min_stock'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('status') }, { h: '', c: 'act' }],
+      return table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('status') }, { h: '', c: 'act' }],
         rows.map(function (p) {
           var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room'), tot = SM.stockTotal(p.id);
-          var r = ['<b>' + pname(p) + '</b><div class="sub cd">' + esc(p.code) + '</div>', '<span class="' + (f < 0 ? 'neg' : '') + '">' + qtyS(f) + '</span>', '<span class="' + (rm < 0 ? 'neg' : '') + '">' + qtyS(rm) + '</span>', '<b>' + qtyS(tot) + '</b> ' + unitName(p.unit), qtyS(p.min), money(Math.max(0, tot) * p.cost), stockBadge(p),
-            '<button class="btn ghost sm" data-act="tr1" data-id="' + p.id + '">' + ic('swap') + t('transfer') + '</button> <button class="btn ghost sm" data-act="adj1" data-id="' + p.id + '">' + ic('edit') + t('adjust') + '</button>'];
+          var fLow = f <= SM.thr(p, 'floor'), rLow = rm <= SM.thr(p, 'room');
+          var r = ['<b>' + pname(p) + '</b><div class="sub cd">' + esc(p.code) + '</div>',
+            '<b class="' + (f < 0 || fLow ? 'neg' : '') + '">' + qtyS(f) + '</b><div class="sub">' + t('shelf_min') + ' ' + qtyS(SM.thr(p, 'floor')) + '</div>',
+            '<b class="' + (rm < 0 || rLow ? 'neg' : '') + '">' + qtyS(rm) + '</b><div class="sub">' + t('room_min') + ' ' + qtyS(SM.thr(p, 'room')) + '</div>',
+            '<b>' + qtyS(tot) + '</b> ' + unitName(p.unit), money(Math.max(0, tot) * p.cost), stockBadge(p),
+            '<button class="btn ghost sm" data-act="tr1" data-id="' + p.id + '">' + ic('swap') + t('transfer') + '</button> <button class="btn ghost sm" data-act="adj1" data-id="' + p.id + '">' + ic('edit') + t('adjust') + '</button> <button class="btn ghost sm" data-act="hist" data-id="' + p.id + '">' + ic('clock') + t('move_log') + '</button>'];
           return r;
         }), { empty: t('no_products') }) + '<div class="tfoot">' + t('stock_value_cost') + ': ' + money(val) + '</div>';
     },
@@ -571,22 +583,243 @@
         var p = SM.prod(m.pid); return [esc(SM.dtF(m.ts)), p ? pname(p) : '-', esc(SM.locName(m.loc)), badge(t('mv_' + m.type), m.qty < 0 ? 'warn' : 'ok'), '<b class="' + (m.qty < 0 ? 'neg' : 'pos') + ' ltr">' + (m.qty > 0 ? '+' : '') + qtyS(m.qty) + '</b>', m.bal == null ? '-' : qtyS(m.bal), '<span class="ltr">' + esc(m.ref || '') + '</span>' + (m.note ? '<div class="sub">' + esc(m.note) + '</div>' : '')];
       }), { empty: t('no_data') });
     },
+
+    low: function () {
+      return '<div class="hintbar">' + ic('alert') + '<span>' + esc(t('low_sub')) + '</span></div>' +
+        '<div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_products')) + '" value="' + esc(S.q) + '" autocomplete="off"></div>' +
+        '<button class="btn ghost sm" data-act="expLow">' + ic('download') + t('export_csv') + '</button>' +
+        '<button class="btn pri sm" data-act="poSel">' + ic('box') + t('make_po_sel') + '</button></div><div id="res">' + this.lowList() + '</div>';
+    },
+    lowList: function () {
+      var vel = invVel(30), sel = S.sel || {}, q = S.q ? searchProducts(S.q).map(function (p) { return p.id; }) : null;
+      var shelf = [], room = [];
+      db.products.forEach(function (p) {
+        if (!p.active) return; if (q && q.indexOf(p.id) < 0) return;
+        var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room'), tot = SM.stockTotal(p.id), daily = (vel[p.id] || 0) / 30;
+        if (SM.isLowAt(p, 'floor')) shelf.push({ p: p, f: f, rm: rm, refill: shelfRefill(p) });
+        if (SM.isLowAt(p, 'room')) room.push({ p: p, rm: rm, tot: tot, daily: daily, days: daily > 0 ? tot / daily : null, sug: lowSuggest(p, tot, daily) });
+      });
+      shelf.sort(function (a, b) { return a.f - b.f; });
+      room.sort(function (a, b) { return (a.days === null ? 1e9 : a.days) - (b.days === null ? 1e9 : b.days); });
+      var shelfCard = '<div class="card"><div class="cardhead"><h3>' + t('shelf_short') + ' <span class="sub">(' + num(shelf.length) + ')</span></h3><span class="sub">' + esc(t('shelf_short_hint')) + '</span></div>' +
+        table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('shelf_min'), c: 'n' }, { h: t('from_room'), c: 'n' }, { h: t('refill_qty'), c: 'n' }, { h: '', c: 'act' }],
+          shelf.map(function (x) {
+            return ['<b>' + pname(x.p) + '</b><div class="sub cd">' + esc(x.p.code) + '</div>',
+              '<b class="' + (x.f <= 0 ? 'neg' : '') + '">' + qtyS(x.f) + '</b>', qtyS(SM.thr(x.p, 'floor')), qtyS(x.rm), '<b>' + qtyS(x.refill) + '</b>',
+              x.refill > 0 ? '<button class="btn ghost sm" data-act="tofloor" data-id="' + x.p.id + '">' + ic('swap') + t('move_to_shelf') + '</button>' : '<span class="sub">' + t('nothing_in_room') + '</span>'];
+          }), { empty: t('no_shelf_short') }) + '</div>';
+      var roomCard = '<div class="card"><div class="cardhead"><h3>' + t('room_short') + ' <span class="sub">(' + num(room.length) + ')</span></h3><span class="sub">' + esc(t('room_short_hint')) + '</span></div>' +
+        table([{ h: '' }, { h: t('product') }, { h: t('loc_room'), c: 'n' }, { h: t('room_min'), c: 'n' }, { h: t('avg_daily'), c: 'n' }, { h: t('days_left'), c: 'n' }, { h: t('suggest_qty'), c: 'n' }],
+          room.map(function (x) {
+            return ['<input type="checkbox" class="chk" data-sel="' + x.p.id + '"' + (sel[x.p.id] ? ' checked' : '') + ' aria-label="' + esc(t('select')) + '">',
+              '<b>' + pname(x.p) + '</b><div class="sub cd">' + esc(x.p.code) + '</div>',
+              '<b class="' + (x.rm <= 0 ? 'neg' : '') + '">' + qtyS(x.rm) + '</b>', qtyS(SM.thr(x.p, 'room')),
+              x.daily ? num(x.daily, 2) : '—',
+              x.days === null ? '<span class="sub">' + t('no_sales_30') + '</span>' : '<b class="' + (x.days < 7 ? 'neg' : '') + '">' + num(Math.floor(x.days)) + '</b>',
+              '<b>' + qtyS(x.sug) + '</b>'];
+          }), { empty: t('no_room_short') }) + '</div>';
+      return '<div class="two">' + shelfCard + roomCard + '</div>' +
+        '<div class="tfoot">' + t('low_total') + ': ' + t('shelf_short') + ' <b>' + num(shelf.length) + '</b> · ' + t('room_short') + ' <b>' + num(room.length) + '</b></div>';
+    },
+    repData: function () {
+      var vel = invVel(30);
+      var o = { cost: 0, retail: 0, units: 0, items: 0, low: 0, lowF: 0, lowR: 0, zero: 0, deadVal: 0, cats: {}, top: [], dead: [], mv: {} };
+      db.products.forEach(function (p) {
+        if (!p.active) return;
+        var q = Math.max(0, SM.stockTotal(p.id)); o.items++;
+        o.units += q; o.cost += q * p.cost; o.retail += q * p.price;
+        var c = o.cats[p.cat] || (o.cats[p.cat] = { n: 0, qty: 0, cost: 0, retail: 0 });
+        c.n++; c.qty += q; c.cost += q * p.cost; c.retail += q * p.price;
+        if (SM.isLowAt(p, 'floor')) o.lowF++;
+        if (SM.isLowAt(p, 'room')) o.lowR++;
+        if (SM.isLow(p)) o.low++;
+        if (SM.stockTotal(p.id) <= 0) o.zero++;
+        if (q > 0) {
+          o.top.push({ p: p, q: q, val: q * p.cost });
+          if (!(vel[p.id] > 0)) { o.dead.push({ p: p, q: q, val: q * p.cost }); o.deadVal += q * p.cost; }
+        }
+      });
+      o.top.sort(function (a, b) { return b.val - a.val; });
+      o.dead.sort(function (a, b) { return b.val - a.val; });
+      var from = Date.now() - 30 * 86400e3;
+      db.moves.forEach(function (m) {
+        if (m.ts < from) return;
+        var t2 = o.mv[m.type] || (o.mv[m.type] = { inq: 0, outq: 0, n: 0 });
+        t2.n++; if (m.qty >= 0) t2.inq += m.qty; else t2.outq -= m.qty;
+      });
+      return o;
+    },
+    shortdays: function () {
+      var log = db.shortLog || {}, keys = Object.keys(log).sort().reverse();
+      function rec(k) { var r = log[k] || {}; if (Array.isArray(r)) r = { f: r, r: [] }; return { f: r.f || [], r: r.r || [] }; }
+      S.day = S.day && log[S.day] ? S.day : (keys[0] || SM.dayKey(Date.now()));
+      var strip = keys.length ? '<div class="daystrip">' + keys.slice(0, 14).map(function (k) {
+        var r = rec(k);
+        return '<button class="chip' + (k === S.day ? ' on' : '') + '" data-day="' + k + '">' + esc(SM.dayLabel(k)) + ' <b>' + num(r.f.length + r.r.length) + '</b></button>';
+      }).join('') + '</div>' : '';
+      var day = rec(S.day), tf = 0, tr = 0;
+      keys.forEach(function (k) { var r = rec(k); tf += r.f.length; tr += r.r.length; });
+      function card(list, loc, emptyKey) {
+        var rows = list.map(function (e) {
+          var p = SM.prod(e.pid); if (!p) return null;
+          return ['<b>' + pname(p) + '</b><div class="sub cd">' + esc(p.code) + '</div>', '<b class="' + (e.stock <= 0 ? 'neg' : '') + '">' + qtyS(e.stock) + '</b>', qtyS(e.min), e.stock <= 0 ? badge(t('st_out'), 'bad') : badge(t('st_low'), 'warn')];
+        }).filter(function (x) { return !!x; });
+        return '<div class="card"><div class="cardhead"><h3>' + t(loc === 'floor' ? 'shelf_short' : 'room_short') + ' — ' + esc(SM.dayLabel(S.day)) + ' <span class="sub">(' + num(list.length) + ')</span></h3></div>' +
+          table([{ h: t('product') }, { h: t('stock_that_day'), c: 'n' }, { h: t(loc === 'floor' ? 'shelf_min' : 'room_min'), c: 'n' }, { h: t('status') }], rows, { empty: t(emptyKey) }) + '</div>';
+      }
+      return '<div class="hintbar">' + ic('alert') + '<span>' + esc(t('short_log_note')) + '</span></div>' +
+        '<div class="filters">' + strip + '</div>' +
+        '<div class="kpis">' + kpi(t('days_logged'), num(keys.length)) + kpi(t('short_shelf_day'), num(day.f.length)) + kpi(t('short_room_day'), num(day.r.length)) + kpi(t('short_avg'), t('shelf_short') + ' ' + num(keys.length ? SM.r2(tf / keys.length) : 0) + ' · ' + t('room_short') + ' ' + num(keys.length ? SM.r2(tr / keys.length) : 0)) + '</div>' +
+        '<div class="two">' + card(day.f, 'floor', 'no_short_shelf_day') + card(day.r, 'room', 'no_short_room_day') + '</div>';
+    },
+    report: function () {
+      var d = this.repData(), cats = Object.keys(d.cats).sort(function (a, b) { return d.cats[b].cost - d.cats[a].cost; });
+      var mvKeys = ['receive', 'sale', 'return', 'transfer', 'adjust', 'stocktake', 'opening'].filter(function (k) { return d.mv[k]; });
+      return '<div class="filters"><button class="btn ghost sm" data-act="expRep">' + ic('download') + t('export_csv') + '</button><button class="btn ghost sm" data-act="printRep">' + ic('print') + t('print') + '</button></div>' +
+        '<div class="kpis">' +
+        kpi(t('value_cost'), money(d.cost), t('stock_units') + ': ' + qtyS(SM.r3(d.units))) +
+        kpi(t('value_retail'), money(d.retail), t('potential_profit') + ': ' + money(d.retail - d.cost), 'ok') +
+        kpi(t('dead_stock_val'), money(d.deadVal), num(d.dead.length) + ' ' + t('items_word'), d.deadVal ? 'warn' : '') +
+        kpi(t('low_stock_items'), num(d.low), t('shelf_short') + ': ' + num(d.lowF) + ' · ' + t('room_short') + ': ' + num(d.lowR), d.low ? 'warn' : '') + '</div>' +
+        '<div class="two">' +
+        '<div class="card"><div class="cardhead"><h3>' + t('by_cat_stock') + '</h3></div>' +
+        table([{ h: t('category') }, { h: t('products'), c: 'n' }, { h: t('units'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('share'), c: 'n' }],
+          cats.map(function (k) { var c = d.cats[k]; return [esc(SM.catName(k)), num(c.n), qtyS(SM.r3(c.qty)), money(c.cost), SM.pct(d.cost ? c.cost / d.cost * 100 : 0)]; }), { empty: t('no_data') }) + '</div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('movement_30') + '</h3></div>' +
+        table([{ h: t('type') }, { h: t('mv_in'), c: 'n' }, { h: t('mv_out'), c: 'n' }],
+          mvKeys.map(function (k) { var m = d.mv[k]; return [badge(t('mv_' + k), k === 'sale' ? 'warn' : 'ok'), qtyS(SM.r3(m.inq)), qtyS(SM.r3(m.outq))]; }), { empty: t('no_data') }) + '</div></div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('top_value') + '</h3></div>' +
+        table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }],
+          d.top.slice(0, 10).map(function (x) { return [pname(x.p), qtyS(x.q), money(x.val)]; }), { empty: t('no_data') }) + '</div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('dead_stock') + '</h3><span class="sub">' + esc(t('dead_stock_hint')) + '</span></div>' +
+        table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('value_cost'), c: 'n' }],
+          d.dead.slice(0, 10).map(function (x) { return [pname(x.p), qtyS(x.q), money(x.val)]; }), { empty: t('all_good') }) + '</div>';
+    },
     bind: function (m) {
       var self = this;
       m.addEventListener('click', function (e) {
         var tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.q = ''; rerender(); return; }
+        var dc = e.target.closest('[data-day]'); if (dc) { S.day = dc.dataset.day; rerender(); return; }
         var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
-        if (a === 'transfer') transferForm(); else if (a === 'adjust') adjustForm(); else if (a === 'tr1') transferForm(b.dataset.id); else if (a === 'adj1') adjustForm(b.dataset.id);
+        if (a === 'transfer') transferForm(); else if (a === 'adjust') adjustForm(); else if (a === 'tr1') transferForm(b.dataset.id); else if (a === 'adj1') adjustForm(b.dataset.id)
+        else if (a === 'hist') histModal(b.dataset.id);
+        else if (a === 'poSel') poFromLow();
+        else if (a === 'tofloor') toShelf(b.dataset.id);
+        else if (a === 'expLow') expLow();
+        else if (a === 'expRep') expRep();
+        else if (a === 'printRep') printRep();
+        else if (a === 'expDays') expDays();
         else if (a === 'showlow') { S.tab = 'levels'; S.st = 'low'; rerender(); } else if (a === 'po') { go('purchases'); setTimeout(function () { poForm(null, true); }, 50); }
-        else if (a === 'exp') { var rows = [['code', 'name', 'floor', 'stockroom', 'total', 'min', 'cost_value']]; db.products.forEach(function (p) { rows.push([p.code, L(p.name), SM.stock(p.id, 'floor'), SM.stock(p.id, 'room'), SM.stockTotal(p.id), p.min, SM.r2(Math.max(0, SM.stockTotal(p.id)) * p.cost)]); }); SM.download('stock.csv', SM.csv(rows)); }
+        else if (a === 'exp') {       var rows = [['code', 'name', 'floor', 'shelf_min', 'stockroom', 'room_min', 'total', 'cost_value']]; db.products.forEach(function (p) { rows.push([p.code, L(p.name), SM.stock(p.id, 'floor'), SM.thr(p, 'floor'), SM.stock(p.id, 'room'), SM.thr(p, 'room'), SM.stockTotal(p.id), SM.r2(Math.max(0, SM.stockTotal(p.id)) * p.cost)]); }); SM.download('stock.csv', SM.csv(rows)); }
       });
       var res = $('#res', m), q = $('#q', m); if (!q) return;
       q.addEventListener('input', debounce(function (e) { S.q = e.target.value; res.innerHTML = S.tab === 'levels' ? self.levelList() : self.moveList(); }, 120));
       var fc = $('#fcat', m); if (fc) fc.addEventListener('change', function (e) { S.cat = e.target.value; res.innerHTML = self.levelList(); });
       var fs = $('#fst', m); if (fs) fs.addEventListener('change', function (e) { S.st = e.target.value; res.innerHTML = self.levelList(); });
       var ft = $('#fmt', m); if (ft) ft.addEventListener('change', function (e) { S.mt = e.target.value; res.innerHTML = self.moveList(); });
+      m.addEventListener('change', function (e) {
+        var c = e.target.closest('[data-sel]'); if (!c) return;
+        S.sel = S.sel || {}; if (c.checked) S.sel[c.dataset.sel] = 1; else delete S.sel[c.dataset.sel];
+      });
     }
   };
+
+  /* ---------- inventory: velocity, shortages, history ---------- */
+  function invVel(days) {
+    var to = Date.now(), from = to - (days || 30) * 86400e3, a = SM.agg(from, to), v = {};
+    Object.keys(a.byProd).forEach(function (k) { v[k] = a.byProd[k].qty; });
+    return v;
+  }
+  function lowSuggest(p, tot, daily) {
+    var need = Math.max(SM.thr(p, 'room') * 2 - tot, daily * 14 - tot, 1);
+    return Math.max(1, Math.ceil(need));
+  }
+  function shelfRefill(p) {
+    var f = SM.stock(p.id, 'floor'), rm = SM.stock(p.id, 'room');
+    var want = Math.ceil(SM.thr(p, 'floor') * 2) - f;
+    return Math.max(0, Math.min(Math.ceil(rm), Math.ceil(want)));
+  }
+  function toShelf(pid) {
+    var p = SM.prod(pid); if (!p) return;
+    var q = shelfRefill(p);
+    if (q <= 0) { toast(t('nothing_in_room'), 'warn'); return; }
+    SM.move(pid, 'room', -q, 'transfer', '', t('transfer_to_shelf'));
+    SM.move(pid, 'floor', q, 'transfer', '', t('transfer_to_shelf'));
+    SM.save(); toast(t('moved_to_shelf', qtyS(q)), 'ok'); rerender();
+  }
+  function poFromLow() {
+    var vel = invVel(30), bySup = {}, n = 0;
+    db.products.forEach(function (p) {
+      if (!p.active || !S.sel || !S.sel[p.id]) return;
+      var tot = SM.stockTotal(p.id), sug = lowSuggest(p, tot, (vel[p.id] || 0) / 30);
+      var sup = p.sup || (db.suppliers[0] && db.suppliers[0].id) || 's1';
+      (bySup[sup] = bySup[sup] || []).push({ pid: p.id, qty: sug, cost: p.cost });
+      n++;
+    });
+    if (!n) { toast(t('nothing_selected'), 'warn'); return; }
+    Object.keys(bySup).forEach(function (sup) {
+      var o = { id: SM.id('po', 'poid'), no: 'PO-' + (++db.seq.po), ts: Date.now(), sup: sup, status: 'ordered', recvAt: null, loc: 'room', lines: bySup[sup], paid: 0, note: t('po_from_low') };
+      o.total = SM.r2(o.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0));
+      db.pos.push(o);
+    });
+    S.sel = {}; SM.save(); toast(t('po_created', num(n)), 'ok'); go('purchases');
+  }
+  function expLow() {
+    var vel = invVel(30), rows = [['location', 'code', 'product', 'on_hand_there', 'min_there', 'avg_per_day', 'days_left', 'suggested']];
+    db.products.forEach(function (p) {
+      if (!p.active) return;
+      var tot = SM.stockTotal(p.id), daily = (vel[p.id] || 0) / 30;
+      if (SM.isLowAt(p, 'floor')) rows.push(['floor', p.code, L(p.name), SM.stock(p.id, 'floor'), SM.thr(p, 'floor'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', shelfRefill(p)]);
+      if (SM.isLowAt(p, 'room')) rows.push(['stockroom', p.code, L(p.name), SM.stock(p.id, 'room'), SM.thr(p, 'room'), SM.r2(daily), daily > 0 ? Math.floor(tot / daily) : '', lowSuggest(p, tot, daily)]);
+    });
+    SM.download('shortages.csv', SM.csv(rows));
+  }
+  function expRep() {
+    var d = V.inventory.repData(), rows = [['category', 'products', 'units', 'cost_value', 'retail_value']];
+    Object.keys(d.cats).forEach(function (k) { var c = d.cats[k]; rows.push([k, c.n, SM.r3(c.qty), SM.r2(c.cost), SM.r2(c.retail)]); });
+    rows.push([]); rows.push(['dead_stock', 'units', 'cost_value']);
+    d.dead.forEach(function (x) { rows.push([L(x.p.name), x.q, SM.r2(x.val)]); });
+    SM.download('stock-report.csv', SM.csv(rows));
+  }
+  function expDays() {
+    var log = SM.db().shortLog || {}, rows = [['day', 'location', 'code', 'product', 'stock_at_day_end', 'min', 'status']];
+    function rec(k) { var r = log[k] || {}; if (Array.isArray(r)) r = { f: r, r: [] }; return { f: r.f || [], r: r.r || [] }; }
+    Object.keys(log).sort().forEach(function (k) {
+      var r = rec(k);
+      [['floor', r.f], ['stockroom', r.r]].forEach(function (pair) {
+        pair[1].forEach(function (e) {
+          var p = SM.prod(e.pid); if (!p) return;
+          rows.push([k, pair[0], p.code, L(p.name), e.stock, e.min, e.stock <= 0 ? 'out' : 'low']);
+        });
+      });
+    });
+    SM.download('shortage-log.csv', SM.csv(rows));
+  }
+  function printRep() {
+    var d = V.inventory.repData(), cats = Object.keys(d.cats).sort(function (a, b) { return d.cats[b].cost - d.cats[a].cost; });
+    pfOpen(t('inv_report'), function () {
+      return docHTML({
+        title: t('inv_report'), ts: Date.now(), meta: [[t('period'), esc(SM.dateF(Date.now()))]],
+        cols: [{ h: t('category'), c: 'k-nm' }, { h: t('products'), c: 'n' }, { h: t('units'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('value_retail'), c: 'n k-line' }],
+        rows: cats.map(function (k) { var c = d.cats[k]; return [esc(SM.catName(k)), num(c.n), qtyS(SM.r3(c.qty)), money(c.cost), money(c.retail)]; }),
+        totals: [[t('value_cost'), money(d.cost), 1], [t('value_retail'), money(d.retail)], [t('dead_stock_val'), money(d.deadVal)]]
+      });
+    }, { start: 'a4' });
+  }
+  function histModal(pid) {
+    var p = SM.prod(pid); if (!p) return;
+    var rows = db.moves.filter(function (m) { return m.pid === pid; }).slice(-60).reverse();
+    modal({
+      title: t('prod_moves') + ' — ' + L(p.name), wide: true,
+      body: table([{ h: t('date') }, { h: t('type') }, { h: t('location') }, { h: t('qty_change'), c: 'n' }, { h: t('balance'), c: 'n' }, { h: t('reference') }],
+        rows.map(function (m) {
+          return [esc(SM.dtF(m.ts)), badge(t('mv_' + m.type), m.qty < 0 ? 'warn' : 'ok'), esc(SM.locName(m.loc)),
+            '<b class="' + (m.qty < 0 ? 'neg' : 'pos') + ' ltr">' + (m.qty > 0 ? '+' : '') + qtyS(m.qty) + '</b>',
+            m.bal == null ? '-' : qtyS(m.bal), '<span class="ltr">' + esc(m.ref || '') + '</span>' + (m.note ? '<div class="sub">' + esc(m.note) + '</div>' : '')];
+        }), { empty: t('no_moves') }),
+      foot: [{ label: t('close'), cls: 'ghost', fn: closeModal }]
+    });
+  }
 
   function transferForm(pid) {
     var T = { from: 'room', lines: [] };
@@ -603,7 +836,7 @@
       var el = $('#trb');
       $('#trflip', el).onclick = function () { T.from = to; T.lines.forEach(function (l) { l.qty = Math.min(l.qty, Math.max(0, SM.stock(l.pid, T.from))) || l.qty; }); draw(); };
       $('#trsug', el).onclick = function () {
-        T.from = 'room'; T.lines = []; db.products.forEach(function (p) { if (!p.active) return; var f = SM.stock(p.id, 'floor'), r = SM.stock(p.id, 'room'); if (f <= p.min && r > 0) { var want = Math.min(r, Math.max(1, Math.ceil(p.min * 2 - f))); T.lines.push({ pid: p.id, qty: want }); } });
+        T.from = 'room'; T.lines = []; db.products.forEach(function (p) { if (!p.active) return; var f = SM.stock(p.id, 'floor'), r = SM.stock(p.id, 'room'); if (f <= SM.thr(p, 'floor') && r > 0) { var want = Math.min(r, Math.max(1, Math.ceil(SM.thr(p, 'floor') * 2 - f))); T.lines.push({ pid: p.id, qty: want }); } });
         if (!T.lines.length) toast(t('no_refill'), 'ok'); draw();
       };
       wirePicker(el, 'trp', function (p) { addLine(p, 1); setTimeout(function () { var i = $('#trp'); if (i) i.focus(); }, 0); });
@@ -734,7 +967,7 @@
   };
   function poForm(po, lowFill) {
     var P = { sup: 's1', loc: 'room', lines: [], note: '' };
-    if (lowFill) { var bySup = {}; db.products.forEach(function (p) { if (p.active && SM.isLow(p)) { (bySup[p.sup] = bySup[p.sup] || []).push(p); } }); var k = Object.keys(bySup).sort(function (a, b) { return bySup[b].length - bySup[a].length; })[0]; if (k) { P.sup = k; bySup[k].forEach(function (p) { P.lines.push({ pid: p.id, qty: Math.max(1, Math.ceil(p.min * 3 - SM.stockTotal(p.id))), cost: p.cost }); }); } }
+    if (lowFill) { var bySup = {}; db.products.forEach(function (p) { if (p.active && SM.isLowAt(p, 'room')) { (bySup[p.sup] = bySup[p.sup] || []).push(p); } }); var k = Object.keys(bySup).sort(function (a, b) { return bySup[b].length - bySup[a].length; })[0]; if (k) { P.sup = k; bySup[k].forEach(function (p) { P.lines.push({ pid: p.id, qty: Math.max(1, Math.ceil(SM.thr(p, 'room') * 2 - SM.stock(p.id, 'room'))), cost: p.cost }); }); } }
     var m = modal({ title: t('new_po'), wide: true, body: '<div id="pob"></div>', foot: [{ label: t('save_order'), cls: 'ghost', fn: function () { commit(false); } }, { label: t('save_receive'), cls: 'pri', fn: function () { commit(true); } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
     function total() { return SM.r2(P.lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)); }
     function draw() {
@@ -972,7 +1205,7 @@
       return head('nav_dash', 'dash_sub', '<a class="btn pri" href="#/pos">' + ic('pos') + t('open_pos') + '</a>') +
         '<div class="kpis">' + kpi(t('sales_today'), money(today.revenue), t('vs_yesterday', (delta >= 0 ? '+' : '') + num(delta) + '%')) + kpi(t('orders_today'), num(today.orders), t('avg_basket') + ': ' + money(today.orders ? today.revenue / today.orders : 0)) + kpi(t('profit_today'), money(today.profit), t('margin') + ': ' + SM.pct(today.revenue ? today.profit / today.revenue * 100 : 0)) + kpi(t('low_stock_items'), num(low.length), t('stock_value_cost') + ': ' + money(val), low.length ? 'warn' : '') + '</div>' +
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('last_14') + '</h3></div>' + barChart(wk.byDay, 14) + '</div><div class="card"><div class="cardhead"><h3>' + t('shift_now') + '</h3></div>' + (sh ? '<p>' + badge(t('shift_open'), 'ok') + ' ' + esc(L(sh.cashier)) + ' · ' + esc(SM.timeF(sh.openedAt)) + '</p><p>' + t('expected_cash') + ': <b>' + money(SM.shiftTotals(sh).expected) + '</b></p><a class="btn ghost sm" href="#/shifts">' + t('nav_shifts') + '</a>' : '<p>' + badge(t('shift_closed_chip'), 'warn') + '</p><a class="btn pri sm" href="#/shifts">' + t('open_shift') + '</a>') + '</div></div>' +
-        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3><a href="#/inventory" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('min_stock'), c: 'n' }], low.slice(0, 7).map(function (p) { return [pname(p), '<b class="' + (SM.stockTotal(p.id) <= 0 ? 'neg' : '') + '">' + qtyS(SM.stockTotal(p.id)) + '</b>', qtyS(p.min)]; }), { empty: t('all_good') }) + '</div>' +
+        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3><a href="#/inventory" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }], low.slice(0, 7).map(function (p) { return [pname(p), '<b class="' + (SM.stock(p.id, 'floor') <= SM.thr(p, 'floor') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'floor')) + '</b>', '<b class="' + (SM.stock(p.id, 'room') <= SM.thr(p, 'room') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'room')) + '</b>', stockBadge(p)]; }), { empty: t('all_good') }) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('top_products') + ' <small>(' + t('last_14') + ')</small></h3></div>' + table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('revenue'), c: 'n' }], top.map(function (x) { var p = SM.prod(x[0]); return [p ? pname(p) : '-', qtyS(x[1].qty), money(x[1].rev)]; })) + '</div></div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('recent_sales') + '</h3><a href="#/sales" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('invoice') }, { h: t('date') }, { h: t('customer') }, { h: t('total'), c: 'n' }, { h: t('payment') }], db.sales.slice(-6).reverse().map(function (s) { return ['<b class="ltr">' + esc(s.no) + '</b>', esc(SM.dtF(s.ts)), custName(s.cust), money(s.total), Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(payLabel).join(' + ')]; })) + '</div>';
     }
@@ -1018,7 +1251,7 @@
       var low = db.products.filter(function (p) { return SM.isLow(p); }), neg = db.products.filter(function (p) { return SM.stockTotal(p.id) < 0 || SM.stock(p.id, 'floor') < 0 || SM.stock(p.id, 'room') < 0; });
       return '<div class="kpis">' + kpi(t('value_cost'), money(tot.cost)) + kpi(t('value_retail'), money(tot.retail)) + kpi(t('potential_profit'), money(tot.retail - tot.cost), '', 'ok') + kpi(t('low_stock_items'), num(low.length), t('negative_items') + ': ' + num(neg.length), low.length ? 'warn' : '') + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('stock_by_cat') + '</h3></div>' + table([{ h: t('category') }, { h: t('products'), c: 'n' }, { h: t('units'), c: 'n' }, { h: t('value_cost'), c: 'n' }, { h: t('value_retail'), c: 'n' }], Object.keys(by).map(function (k) { return [esc(SM.catName(k)), num(by[k].n), qtyS(SM.r3(by[k].qty)), money(by[k].cost), money(by[k].retail)]; })) + '</div>' +
-        '<div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3></div>' + table([{ h: t('product') }, { h: t('total'), c: 'n' }, { h: t('min_stock'), c: 'n' }, { h: t('supplier') }], low.map(function (p) { return [pname(p), qtyS(SM.stockTotal(p.id)), qtyS(p.min), supName(p.sup)]; }), { empty: t('all_good') }) + '</div>';
+        '<div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3></div>' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }, { h: t('supplier') }], low.map(function (p) { return [pname(p), qtyS(SM.stock(p.id, 'floor')) + ' / ' + qtyS(SM.thr(p, 'floor')), qtyS(SM.stock(p.id, 'room')) + ' / ' + qtyS(SM.thr(p, 'room')), stockBadge(p), supName(p.sup)]; }), { empty: t('all_good') }) + '</div>';
     },
     bind: function (m) {
       var self = this; var up = function () { $('#res', m).innerHTML = self['t_' + S.tab](); };

@@ -620,18 +620,18 @@
     var zs = dZones();
     return '<div class="card"><div class="cardhead"><h3>' + A('توصيلات النهاردة', "Today's deliveries") + '</h3>' + badge(num(rows.length) + ' ' + A('طلب', 'orders'), rows.length ? 'ok' : '') + '</div>' +
       '<p class="hint">' + A('سجل التوصيلات، تابع حالتها، واعرف كل مندوب عمل كام في اليوم.', 'Log deliveries, track their status, and see what each courier did today.') + '</p>' +
-      '<div class="kpis">' + kpi(A('عدد التوصيلات', 'Deliveries'), num(rows.length)) + kpi(A('رسوم التوصيل', 'Delivery fees'), money(fees), '') + kpi(A('اتسلّمت', 'Delivered'), num(done), '', 'ok') + kpi(A('مرتجعة', 'Returned'), num(back), '', back ? 'bad' : '') + '</div>' +
+      '<div class="kpis">' + kpi(A('عدد التوصيلات', 'Deliveries'), num(rows.length)) + kpi(A('رسوم التوصيل', 'Delivery fees'), money(fees), '') + kpi(A('اتسلّمت', 'Delivered'), num(done), '', 'ok') + kpi(A('مرتجعة', 'Returned'), num(back), '', back ? 'bad' : '') + '</div>' + slotSummary() +
       '<div class="inrow">' +
       '<label class="fld"><span>' + A('العميل', 'Customer') + '</span><input id="dl_cust" type="text" placeholder="' + esc(A('اسم العميل', 'name')) + '"></label>' +
       '<label class="fld"><span>' + A('التليفون', 'Phone') + '</span><input id="dl_phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"></label>' +
       '<label class="fld"><span>' + A('العنوان', 'Address') + '</span><input id="dl_addr" type="text" placeholder="' + esc(A('الشارع والعمارة', 'street, building')) + '"></label>' +
       '<label class="fld"><span>' + A('المنطقة', 'Zone') + '</span><select id="dl_zone">' + zs.map(function (z) { return '<option value="' + z.id + '">' + esc(L(z.name)) + ' — ' + money(z.fee) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="fld"><span>' + A('المندوب', 'Courier') + '</span><input id="dl_courier" type="text" placeholder="' + esc(A('اسم المندوب', 'courier name')) + '"></label>' +
+      '<label class="fld"><span>' + A('موعد التوصيل', 'Time slot') + '</span><select id="dl_slot">' + ['فوري|ASAP','١٢–٣|12–3','٣–٦|3–6','٦–٩|6–9'].map(function (o) { var p2 = o.split('|'); return '<option value="' + esc(A(p2[0], p2[1])) + '">' + esc(A(p2[0], p2[1])) + '</option>'; }).join('') + '</select></label>' + '<label class="fld"><span>' + A('المندوب', 'Courier') + '</span><input id="dl_courier" type="text" placeholder="' + esc(A('اسم المندوب', 'courier name')) + '"></label>' +
       '<label class="fld"><span>' + A('إجمالي الطلب', 'Order total') + '</span><input id="dl_total" type="number" min="0" step="0.5" placeholder="0"></label>' +
       '<button class="btn pri" data-x3="dladd">' + ic('plus') + A('أضف توصيل', 'Add delivery') + '</button></div>' +
       table([{ h: A('الطلب', 'Order') }, { h: A('العميل', 'Customer') }, { h: A('المنطقة', 'Zone') }, { h: A('الرسوم', 'Fee'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('المندوب', 'Courier') }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
         rows.slice(0, 40).map(function (x) {
-          return ['<b dir="ltr">' + esc(x.no) + '</b><div class="sub">' + esc(SM.dtT ? SM.dtT(x.ts) : '') + '</div>',
+          return ['<b dir="ltr">' + esc(x.no) + '</b><div class="sub">' + esc(x.slot || '') + '</div>',
             esc(x.cust) + (x.phone ? '<div class="sub" dir="ltr">' + esc(x.phone) + '</div>' : ''),
             esc(x.zoneName || '-'), money(x.fee || 0), money(x.total || 0), esc(x.courier || '-'), dStat(x.status),
             (x.status === 'done' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="done">' + A('تم', 'Done') + '</button>') +
@@ -691,7 +691,7 @@
     dList().push({
       id: 'dl' + d.seq.dl, no: 'DL-' + (1000 + d.seq.dl), ts: Date.now(), cust: cust || phone, phone: phone, addr: addr,
       zone: z.id, zoneName: L(z.name), fee: SM.r2(z.fee || 0), total: SM.r2(X.readNum(document.getElementById('dl_total')) || 0),
-      courier: (g('dl_courier') || '').trim(), status: 'new', note: ''
+      courier: (g('dl_courier') || '').trim(), slot: (g('dl_slot') || '').trim(), status: 'new', note: ''
     });
     SM.save(); toast(t('saved'), 'ok'); rerender();
   }
@@ -714,6 +714,93 @@
   function deliveryCards() { return deliveryCard() + courierCard() + zonesCard(); }
   var oldSalesD = V.sales.render;
   V.sales.render = function () { return oldSalesD.apply(this, arguments) + deliveryCards(); };
+
+  /* ================= 72: shift handover sheet ================= */
+  function handoverCard() {
+    var sh = SM.openShift();
+    if (!sh) return '';
+    var tt = SM.shiftTotals(sh);
+    return '<div class="card"><div class="cardhead"><h3>' + A('تسليم الوردية', 'Shift handover') + '</h3>' + badge('#' + num(sh.no), 'ok') + '</div>' +
+      '<p class="hint">' + A('قبل ما تسيب الكاشير، اطبع ورقة التسليم: الكاش اللي بدأت بيه، المبيعات، المتوقع في الدرج، وملاحظة للكاشير اللي بعدك.', 'Before you leave the till, print the handover: opening cash, sales, what should be in the drawer, and a note for the next cashier.') + '</p>' +
+      '<div class="kpis">' + kpi(A('كاش البداية', 'Opening cash'), money(sh.opening)) + kpi(A('مبيعات الوردية', 'Shift sales'), money(tt.sales), num(tt.orders) + ' ' + A('فاتورة', 'invoices')) +
+      kpi(A('المتوقع في الدرج', 'Expected in drawer'), money(tt.expected), '', 'ok') + kpi(A('كاش/كارت/محفظة', 'Cash / card / wallet'), money(tt.cash) + ' / ' + money(tt.card) + ' / ' + money(tt.wallet), '') + '</div>' +
+      '<div class="inrow"><label class="fld"><span>' + A('ملاحظة للكاشير اللي بعدك', 'Note for the next cashier') + '</span><input id="sh_note" type="text" maxlength="120" value="' + esc(sh.note || '') + '" placeholder="' + esc(A('مثال: فيه فكة ناقصة، العميل فلان مستني طلب', 'e.g. short on change, customer X waiting for an order')) + '"></label>' +
+      '<button class="btn pri" data-x3="shprint">' + ic('print') + A('اطبع ورقة التسليم', 'Print handover') + '</button></div></div>';
+  }
+  function printHandover() {
+    var sh = SM.openShift();
+    if (!sh) { toast(A('مفيش وردية مفتوحة', 'No open shift'), 'warn'); return; }
+    var tt = SM.shiftTotals(sh), ne = document.getElementById('sh_note');
+    if (ne) { sh.note = ne.value; SM.save(); }
+    var rows = [
+      [A('الكاشير', 'Cashier'), esc(L(sh.cashier))],
+      [A('الفرع', 'Branch'), esc(SM.locName(sh.branch || 'floor'))],
+      [A('وقت الفتح', 'Opened'), esc(SM.dtF(sh.openedAt))],
+      [A('كاش البداية', 'Opening cash'), money(sh.opening)],
+      [A('عدد الفواتير', 'Invoices'), num(tt.orders)],
+      [A('إجمالي المبيعات', 'Total sales'), money(tt.sales)],
+      [A('مبيعات كاش', 'Cash sales'), money(tt.cash)],
+      [A('مبيعات كارت', 'Card sales'), money(tt.card)],
+      [A('مبيعات محفظة', 'Wallet sales'), money(tt.wallet)],
+      [A('إنستاباي', 'InstaPay'), money(tt.instapay || 0)],
+      [A('آجل', 'Credit'), money(tt.credit || 0)],
+      [A('كاش داخل', 'Cash in'), money(tt.cin)],
+      [A('كاش خارج', 'Cash out'), '-' + money(tt.cout)],
+      [A('المتوقع في الدرج', 'Expected in drawer'), '<b>' + money(tt.expected) + '</b>']
+    ];
+    X.pfOpen(A('تسليم وردية', 'Shift handover'), function () {
+      return '<h2 style="margin:0 0 4px">' + A('ورقة تسليم وردية', 'Shift handover sheet') + ' #' + num(sh.no) + '</h2>' +
+        '<div style="color:#555;font-size:13px;margin-bottom:10px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px"><tbody>' +
+        rows.map(function (r) { return '<tr><td style="padding:5px 4px;border-bottom:1px solid #eee;color:#444">' + r[0] + '</td><td style="padding:5px 4px;border-bottom:1px solid #eee;text-align:end">' + r[1] + '</td></tr>'; }).join('') +
+        '</tbody></table>' +
+        (sh.note ? '<div style="margin-top:10px;font-size:13px">' + A('ملاحظة', 'Note') + ': ' + esc(sh.note) + '</div>' : '') +
+        '<div style="margin-top:26px;display:flex;gap:40px;font-size:13px"><div>' + A('سلّم', 'Handed over by') + ': ______________</div><div>' + A('استلم', 'Received by') + ': ______________</div></div>';
+    }, { start: 'a4' });
+  }
+  var oldShifts = V.shifts.render;
+  V.shifts.render = function () { return oldShifts.apply(this, arguments) + handoverCard(); };
+
+  /* ================= 126: sell the oldest first ================= */
+  function daysTo(exp) {
+    if (!exp) return null;
+    var d = new Date(exp + 'T23:59:59').getTime();
+    if (isNaN(d)) return null;
+    return Math.round((d - Date.now()) / 86400e3);
+  }
+  function fefoRows(max) {
+    var out = [];
+    DB().products.forEach(function (p) {
+      if (p.active === false) return;
+      var dd = daysTo(p.exp);
+      if (dd === null || dd < 0 || dd > max) return;
+      var q = SM.stockTotal(p.id);
+      if (q <= 0) return;
+      out.push({ p: p, d: dd, q: q, val: SM.r2(q * SM.costOf(p)) });
+    });
+    out.sort(function (a, b) { return a.d - b.d; });
+    return out;
+  }
+  function fefoCard() {
+    var rows = fefoRows(45), val = rows.reduce(function (a, x) { return a + x.val; }, 0);
+    var soon = rows.filter(function (x) { return x.d <= 7; }).length;
+    return '<div class="card"><div class="cardhead"><h3>' + A('بضاعة تتباع الأول', 'Sell these first') + '</h3>' + (soon ? badge(num(soon) + ' ' + A('أقل من أسبوع', 'under a week'), 'bad') : badge(num(rows.length) + ' ' + A('صنف', 'items'), '')) + '</div>' +
+      '<p class="hint">' + A('الأصناف اللي صلاحيتها أقرب، بالترتيب. خلي الكاشير والرف يبيعوها الأول قبل ما تخسر قيمتها (' + money(val) + ' في الخطر).', 'Closest expiry first. Get the till and the shelf to sell these before they are written off (' + money(val) + ' at risk).') + '</p>' +
+      table([{ h: t('product') }, { h: A('المخزون', 'Stock'), c: 'n' }, { h: t('exp_date') }, { h: A('باقي أيام', 'Days left'), c: 'n' }, { h: A('القيمة', 'Value'), c: 'n' }],
+        rows.slice(0, 25).map(function (x) { return ['<b>' + pname(x.p) + '</b>', qtyS(x.q), '<span class="cd">' + esc(x.p.exp) + '</span>', '<b class="' + (x.d <= 7 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>', money(x.val)]; }),
+        { empty: A('مفيش أصناف قرب انتهاء صلاحيتها', 'Nothing close to expiry') }) + '</div>';
+  }
+  var oldExp = V.expiry.render;
+  V.expiry.render = function () { return oldExp.apply(this, arguments) + fefoCard(); };
+
+  /* ================= 109: delivery time slots ================= */
+  function slotSummary() {
+    var rows = todayDeliveries(), by = {};
+    rows.forEach(function (x) { var k = x.slot || A('فوري', 'ASAP'); by[k] = (by[k] || 0) + 1; });
+    var keys = Object.keys(by);
+    if (!keys.length) return '';
+    return '<div class="hint">' + A('مواعيد النهاردة', "Today's slots") + ': ' + keys.map(function (k) { return esc(k) + ' ' + num(by[k]); }).join(' · ') + '</div>';
+  }
 
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
@@ -745,6 +832,7 @@
     if (act === 'dzdel') { delZone(id); e.preventDefault(); return; }
     if (act === 'dcsave') { var pe = document.getElementById('dc_pct'); DB().settings.deliveryComm = Math.max(0, Math.min(50, X.readNum(pe) || 0)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
     if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
+    if (act === 'shprint') { printHandover(); e.preventDefault(); return; }
     if (act === 'wclaim') { printClaim(id); e.preventDefault(); return; }
     if (act === 'psprint') {
       var sel = document.getElementById('ps_v'); if (!sel) return;
@@ -759,7 +847,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 9, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 10, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

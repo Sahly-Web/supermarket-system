@@ -6,7 +6,7 @@
 
   /* ---------- language ---------- */
   var lang = 'ar';
-  try { lang = localStorage.getItem(LS_LANG) || ((navigator.language || '').slice(0, 2) === 'en' ? 'en' : 'ar'); } catch (e) {}
+  try { lang = localStorage.getItem(LS_LANG) || 'ar'; } catch (e) {}
   if (lang !== 'ar' && lang !== 'en') lang = 'ar';
   var override = null;
   SM.lang = function () { return override || lang; };
@@ -274,13 +274,18 @@
   /* ---------- store ---------- */
   var db = null;
   SM.load = function () {
-    try { var raw = localStorage.getItem(LS_DB); if (raw) { db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else { if (!db.waste) db.waste = [];
+    SM.load.mirrored = false;
+    try { var raw = localStorage.getItem(LS_DB); if (raw) { SM.load.mirrored = true; db = JSON.parse(raw); if (!db || db.v !== 1 || !db.products) db = null; else { if (!db.waste) db.waste = [];
           db.products.forEach(function (p) { if (p.minF == null) p.minF = Math.max(1, Math.round((p.min || 0) / 2)); if (p.minR == null) p.minR = (p.min || 0); });
           if (!db.shortLog) db.shortLog = SM.buildShortLog(db, 14); } } } catch (e) { db = null; }
     if (!db) { db = SM.seed(); SM.save(); }
     return db;
   };
-  SM.save = function () { try { SM.markShortages(); } catch (e) {} try { localStorage.setItem(LS_DB, JSON.stringify(db)); } catch (e) { if (W.SM.onSaveError) W.SM.onSaveError(e); } };
+  SM.save = function (opts) {
+    try { SM.markShortages(); } catch (e) {}
+    if (W.SS && W.SS.save) { W.SS.save(db, opts); return; }
+    try { localStorage.setItem(LS_DB, JSON.stringify(db)); } catch (e) { if (W.SM.onSaveError) W.SM.onSaveError(e); }
+  };
 
   /* ---------- daily shortage log ---------- */
   SM.buildShortLog = function (d, days) {
@@ -320,7 +325,7 @@
   };
   SM.db = function () { return db; };
   SM.reset = function () { db = SM.seed(); SM.save(); return db; };
-  SM.replace = function (d) { db = d; SM.save(); };
+  SM.replace = function (d, quiet) { db = d; SM.save({ quiet: !!quiet }); };
   SM.id = function (pfx, key) { db.seq[key] = (db.seq[key] || 0) + 1; return pfx + db.seq[key]; };
   SM.prod = function (id, d) { var a = (d || db).products; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
   SM.byCode = function (code) { code = String(code).trim(); var a = db.products; for (var i = 0; i < a.length; i++) if (a[i].code === code) return a[i]; return null; };

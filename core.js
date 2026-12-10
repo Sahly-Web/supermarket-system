@@ -318,6 +318,22 @@
     d.deadSeeded = true;
   };
 
+  /* last purchase price seen from each supplier, per product */
+  SM.supPrice = function (p, sup) { var x = p && p.supCost && p.supCost[sup]; return x && x.c > 0 ? x.c : null; };
+  SM.supCheapest = function (p) {
+    var best = null;
+    for (var k in (p && p.supCost ? p.supCost : {})) {
+      var c = p.supCost[k] && p.supCost[k].c;
+      if (c > 0 && (!best || c < best.c)) best = { sup: k, c: c };
+    }
+    return best;
+  };
+  SM.rememberSupCost = function (p, sup, cost) {
+    if (!p || !sup || !(cost > 0)) return;
+    p.supCost = p.supCost || {};
+    p.supCost[sup] = { c: SM.r2(cost), ts: Date.now() };
+  };
+
   /* carton sizes: how many single units a carton holds, by category */
   SM.PACKCAT = { dairy: 12, drinks: 12, frozen: 6, canned: 24, snacks: 12, oils: 6, staples: 12, bakery: 1 };
   SM.seedPacks = function (d) {

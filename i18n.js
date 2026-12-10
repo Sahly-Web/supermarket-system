@@ -2708,5 +2708,49 @@ SM.D = {
 "staff_name_req": [
 "اكتب اسم الموظف",
 "Enter the staff name"
+],
+"nav_daily": [
+"الملخص اليومي",
+"Daily summary"
+],
+"daily_sub": [
+"رسالة جاهزة تبعتها لنفسك على واتساب",
+"A ready message you send to yourself on WhatsApp"
+],
+"daily_note": [
+"السيستم بيجهّز الرسالة بس — مفيش أي حاجة بتتبعت لوحدها. راجع الكلام، اضغط واتساب، واتبعتها بنفسك.",
+"The system only prepares the message — nothing is sent automatically. Review it, tap WhatsApp, and send it yourself."
+],
+"daily_text": [
+"نص الرسالة",
+"Message text"
+],
+"daily_copy": [
+"انسخ النص",
+"Copy text"
+],
+"daily_copied": [
+"النص اتنسخ",
+"Text copied"
+],
+"daily_wa": [
+"افتح واتساب",
+"Open WhatsApp"
+],
+"daily_wa_hint": [
+"واتساب هيفتح بالرسالة جاهزة، وانت اللي بتختار تبعت.",
+"WhatsApp opens with the message ready; you choose to send."
+],
+"daily_num": [
+"رقم واتساب بتاعك",
+"Your WhatsApp number"
+],
+"daily_num_hint": [
+"اكتبه بكود الدولة من غير + أو مسافات، مثال 201234567890. لو سيبته فاضي، واتساب هيطلب منك تختار المحادثة.",
+"Include the country code, no + or spaces, e.g. 201234567890. Leave it empty and WhatsApp asks you to pick the chat."
+],
+"daily_refresh": [
+"حدّث الأرقام",
+"Refresh numbers"
 ]
 };

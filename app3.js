@@ -377,6 +377,27 @@
   SM.dateF = function () { return toLat(oDateF.apply(null, arguments)); };
   SM.timeF = function () { return toLat(oTimeF.apply(null, arguments)); };
   SM.dtF = function () { return toLat(oDtF.apply(null, arguments)); };
+  /* the rest of the app captured SM.num/SM.money at load time, so overriding them
+     changes nothing there. Convert the rendered text instead, right after each render. */
+  function convDigits(root) {
+    if (!wantLatin() || !root) return 0;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, c = 0;
+    while ((n = w.nextNode())) { if (/[\u0660-\u0669]/.test(n.nodeValue)) { n.nodeValue = toLat(n.nodeValue); c++; } }
+    return c;
+  }
+  var dgMo = null, dgT = 0;
+  function watchDigits() {
+    if (!wantLatin()) { if (dgMo) { dgMo.disconnect(); dgMo = null; } return; }
+    if (!dgMo) {
+      dgMo = new MutationObserver(function () {
+        dgMo.disconnect(); clearTimeout(dgT);
+        dgT = setTimeout(function () { convDigits(document.body); dgMo.observe(document.body, { childList: true, subtree: true, characterData: true }); }, 40);
+      });
+    }
+    dgMo.disconnect();
+    convDigits(document.body);
+    dgMo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
   function digitsCard() {
     var d = DB().settings.digits === 'en' ? 'en' : 'ar';
     return '<div class="card"><div class="cardhead"><h3>' + A('شكل الأرقام', 'Number format') + '</h3></div>' +
@@ -413,12 +434,14 @@
     if (act === 'cinv') { var c2 = SM.find('customers', id); if (c2) custInvoices(c2); e.preventDefault(); return; }
     if (act === 'dgsave') {
       var el = document.getElementById('dg_v'); if (!el) return;
-      DB().settings.digits = el.value === 'en' ? 'en' : 'ar'; SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+      DB().settings.digits = el.value === 'en' ? 'en' : 'ar'; SM.save(); toast(t('saved'), 'ok'); rerender();
+      setTimeout(watchDigits, 60); e.preventDefault(); return;
     }
   });
   setTimeout(netBanner, 1200);
+  setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 4, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 5, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

@@ -3028,5 +3028,173 @@ SM.D = {
 "au_sup_pay": [
 "دفعة لمورد",
 "Supplier payment"
+],
+"sup_ret": [
+"مرتجع للمورد",
+"Return to supplier"
+],
+"sup_ret_do": [
+"تنفيذ المرتجع",
+"Make the return"
+],
+"sup_ret_hint": [
+"البضاعة بترجع للمورد: الكمية تتخصم من المخزن، وقيمتها تتخصم من اللي انت مديونه للمورد.",
+"Goods go back to the supplier: the quantity leaves your stock and the value comes off what you owe them."
+],
+"sup_ret_done": [
+"المرتجع {0} اتسجل",
+"Return {0} recorded"
+],
+"srr_damaged": [
+"بضاعة تالفة",
+"Damaged"
+],
+"srr_expired": [
+"قربت تنتهي",
+"Near expiry"
+],
+"srr_wrong": [
+"صنف غلط وصل",
+"Wrong item delivered"
+],
+"srr_other": [
+"سبب تاني",
+"Other"
+],
+"mv_supret": [
+"مرتجع مورد",
+"Supplier return"
+],
+"au_sup_ret": [
+"مرتجع لمورد",
+"Supplier return"
+],
+"order_new": [
+"طلب جديد",
+"New order"
+],
+"order_hint": [
+"سجل طلب العميل لصنف مش موجود. أول ما الكمية توصل المخزن، الطلب يتعلّم إنه وصل.",
+"Record what the customer wants. As soon as stock arrives, the order is marked ready."
+],
+"order_need_item": [
+"اختار الصنف الأول",
+"Pick the item first"
+],
+"order_saved": [
+"الطلب اتسجل",
+"Order saved"
+],
+"orders_title": [
+"طلبات العملاء",
+"Customer orders"
+],
+"orders_empty": [
+"مفيش طلبات مفتوحة",
+"No open orders"
+],
+"orders_ready_n": [
+"{0} وصل",
+"{0} ready"
+],
+"order_arrived_n": [
+"{0} طلب وصلت بضاعته",
+"{0} ordered items arrived"
+],
+"order_no": [
+"رقم الطلب",
+"Order"
+],
+"order_wait": [
+"مستني",
+"Waiting"
+],
+"order_ready": [
+"وصل",
+"Ready"
+],
+"order_done": [
+"تم التسليم",
+"Handed over"
+],
+"au_order_new": [
+"طلب عميل",
+"Customer order"
+],
+"au_order_done": [
+"تسليم طلب",
+"Order handed over"
+],
+"au_order_cancel": [
+"إلغاء طلب",
+"Order cancelled"
+],
+"from_loc": [
+"من",
+"From"
+],
+"to_loc": [
+"إلى",
+"To"
+],
+"transfer_same_loc": [
+"اختار مكانين مختلفين للتحويل",
+"Pick two different locations"
+],
+"branches_title": [
+"الفروع والمخازن",
+"Branches & stores"
+],
+"branches_hint": [
+"ضيف فرع أو مخزن تاني، وبعدها تقدر تنقل بضاعة بينه وبين الصالة والمخزن، والنظام يخصم من الأول ويزود في التاني ويسجل الحركة.",
+"Add another branch or store, then move stock between it, the shop floor and the back room. Stock comes off one and goes onto the other, and the movement is logged."
+],
+"branches_none": [
+"مفيش فروع مضافة",
+"No branches added"
+],
+"branch_name": [
+"اسم الفرع",
+"Branch name"
+],
+"branch_name_en": [
+"الاسم بالإنجليزي",
+"Name in English"
+],
+"branch_add": [
+"إضافة فرع",
+"Add branch"
+],
+"branch_edit": [
+"تعديل فرع",
+"Edit branch"
+],
+"branch_hint": [
+"الفرع بيشتغل زي المخزن: ليه رصيد لوحده، وتقدر تنقل منه وإليه.",
+"A branch holds its own stock like the back room, and you can transfer in and out of it."
+],
+"branch_has_stock": [
+"الفرع فيه بضاعة ({0} وحدة). انقلها الأول.",
+"The branch still holds stock ({0} units). Move it out first."
+],
+"branch_del_confirm": [
+"تحذف الفرع؟",
+"Delete this branch?"
+],
+"au_transfer": [
+"تحويل مخزون",
+"Stock transfer"
+],
+"au_branch_add": [
+"إضافة فرع",
+"Branch added"
+],
+"au_branch_edit": [
+"تعديل فرع",
+"Branch edited"
+],
+"au_branch_del": [
+"حذف فرع",
+"Branch deleted"
 ]
 };

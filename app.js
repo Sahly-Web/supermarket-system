@@ -140,6 +140,7 @@
   function pname(p) { return esc(L(p.name)); }
   function unitName(u) { return t('unit_' + u); }
   function qtyF(q, u) { return num(q, u === 'kg' ? 3 : 0).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }
+  function dtcell(v) { return '<span class="dt">' + esc(SM.dateF(v)) + '</span><div class="sub dt">' + esc(SM.timeF(v)) + '</div>'; }
   function dts(v) { return '<span class="dt">' + esc(SM.dtF(v)) + '</span>'; }
   function dtsD(v) { return '<span class="dt">' + esc(SM.dateF(v)) + '</span>'; }
   function qtyS(q) { return num(q, Math.abs(q % 1) < 1e-9 ? 0 : 3); }
@@ -1284,7 +1285,7 @@
       var hist = db.shifts.filter(function (x) { return x.closedAt; }).slice().reverse().slice(0, 40);
       return h + cur + '<div class="card"><h3>' + t('shift_history') + '</h3>' + table([{ h: '#' }, { h: t('cashier') }, { h: t('opened') }, { h: t('closed') }, { h: t('expected_cash'), c: 'n' }, { h: t('counted_cash'), c: 'n' }, { h: t('difference'), c: 'n' }, { h: '', c: 'act' }], hist.map(function (x) {
         var diff = SM.r2(x.counted - x.expected);
-        return ['<b>' + num(x.no) + '</b>', esc(L(x.cashier)), dts(x.openedAt), dts(x.closedAt), money(x.expected), money(x.counted), '<b class="' + (diff < 0 ? 'neg' : (diff > 0 ? 'pos' : '')) + '">' + (diff > 0 ? '+' : '') + money(diff) + '</b>', '<button class="btn ghost sm" data-act="rep" data-id="' + x.id + '">' + ic('print') + t('report') + '</button>'];
+        return ['<b>' + num(x.no) + '</b>', esc(L(x.cashier)), dtcell(x.openedAt), dtcell(x.closedAt), money(x.expected), money(x.counted), '<b class="' + (diff < 0 ? 'neg' : (diff > 0 ? 'pos' : '')) + '">' + (diff > 0 ? '+' : '') + money(diff) + '</b>', '<button class="btn ghost sm" data-act="rep" data-id="' + x.id + '">' + ic('print') + t('report') + '</button>'];
       }), { empty: t('no_data') }) + '</div>';
     },
     recon: function (sh, tt) {

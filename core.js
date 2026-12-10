@@ -208,7 +208,7 @@
   SM.seed = function () {
     var R = rng(20261209), now = Date.now(), i, j;
     var d = { v: 1, seq: { prod: 0, sale: 1000, po: 100, ret: 0, shift: 0, st: 0, tr: 0, cust: 0, sup: 0, mv: 0, cm: 0, cd: 0 }, settings: {}, products: [], stock: {}, moves: [], customers: [], suppliers: [], sales: [], returns: [], pos: [], shifts: [], cashmoves: [], stocktakes: [], parked: [], waste: [], credits: [] };
-    d.settings = { name: ['سوبر ماركت سهلي', 'Sahly Supermarket'], addr: ['١٢ شارع التحرير، الجيزة', '12 Tahrir St., Giza'], phone: '0233333333', taxNo: '000-000-000', vat: 14, footer: ['شكراً لزيارتكم — الفاتورة دي تجريبية', 'Thank you for shopping with us — demo receipt'], posLoc: 'floor', sound: true, cashier: ['أحمد حسن', 'Ahmed Hassan'], fmt: 't80', lowDefault: 10, lblSize: '50x30' };
+    d.settings = { name: ['سوبر ماركت سهلي', 'Sahly Supermarket'], addr: ['١٢ شارع التحرير، الجيزة', '12 Tahrir St., Giza'], phone: '0233333333', taxNo: '000-000-000', vat: 14, footer: ['شكراً لزيارتكم — الفاتورة دي تجريبية', 'Thank you for shopping with us — demo receipt'], posLoc: 'floor', sound: true, cashier: ['أحمد حسن', 'Ahmed Hassan'], fmt: 't80', lowDefault: 10, lblSize: '50x30', branches: [] };
     for (i = 0; i < SUP.length; i++) d.suppliers.push({ id: 's' + (++d.seq.sup), name: [SUP[i][0], SUP[i][1]], phone: SUP[i][2], balance: 0, note: '' });
     for (i = 0; i < CUST.length; i++) d.customers.push({ id: 'c' + (++d.seq.cust), name: [CUST[i][0], CUST[i][1]], phone: CUST[i][2], points: 0, spent: 0, orders: 0, bal: 0, ledger: [], note: '' });
     for (i = 0; i < P.length; i++) {
@@ -416,7 +416,7 @@
     if (!day.f || !day.r) day = db.shortLog[key] = { f: [], r: [] };
     db.products.forEach(function (p) {
       if (!p.active) return;
-      SM.LOCS.forEach(function (l) {
+      SM.allLocs().forEach(function (l) {
         var arr = l === 'floor' ? day.f : day.r, byId = {}, i, st = SM.stock(p.id, l);
         if (st > SM.thr(p, l)) return;
         for (i = 0; i < arr.length; i++) if (arr[i].pid === p.id) { arr[i].stock = Math.min(arr[i].stock, st); arr[i].min = SM.thr(p, l); return; }
@@ -445,11 +445,18 @@
   SM.find = function (coll, id) { var a = db[coll]; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
   SM.settings = function () { return db.settings; };
   SM.LOCS = ['floor', 'room'];
-  SM.locName = function (l) { return SM.t(l === 'floor' ? 'loc_floor' : 'loc_room'); };
+  /* idea 32: branches are extra stock locations stored in settings.branches */
+  SM.branches = function () { return (db && db.settings && db.settings.branches) || []; };
+  SM.allLocs = function () { return SM.LOCS.concat(SM.branches().map(function (b) { return b.id; })); };
+  SM.locName = function (l) {
+    if (l === 'floor' || l === 'room') return SM.t(l === 'floor' ? 'loc_floor' : 'loc_room');
+    var b = SM.branches().filter(function (x) { return x.id === l; })[0];
+    return b ? SM.L(b.name) : String(l);
+  };
 
   /* ---------- stock ---------- */
   SM.stock = function (pid, l) { var s = db.stock[pid]; return s ? (s[l] || 0) : 0; };
-  SM.stockTotal = function (pid) { return SM.r3(SM.stock(pid, 'floor') + SM.stock(pid, 'room')); };
+  SM.stockTotal = function (pid) { return SM.r3(SM.allLocs().reduce(function (a, l) { return a + SM.stock(pid, l); }, 0)); };
   SM.move = function (pid, l, qty, type, ref, note) {
     if (!db.stock[pid]) db.stock[pid] = { floor: 0, room: 0 };
     db.stock[pid][l] = SM.r3((db.stock[pid][l] || 0) + qty);
@@ -468,7 +475,7 @@
   };
   SM.thr = function (p, l) { var v = l === 'floor' ? p.minF : p.minR; if (v == null) v = p.min; return SM.r3(v || 0); };
   SM.isLowAt = function (p, l) { return !!p.active && SM.stock(p.id, l) <= SM.thr(p, l); };
-  SM.lowLocs = function (p) { return SM.LOCS.filter(function (l) { return SM.isLowAt(p, l); }); };
+  SM.lowLocs = function (p) { return SM.allLocs().filter(function (l) { return SM.isLowAt(p, l); }); };
   SM.isLow = function (p) { return SM.lowLocs(p).length > 0; };
 
   /* ---------- sale maths ---------- */

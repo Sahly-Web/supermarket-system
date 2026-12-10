@@ -491,6 +491,7 @@
     ];
     if (!d.seq.staff) d.seq.staff = d.staff.length;
     if (d.settings.ownerWa == null) d.settings.ownerWa = '';
+    if (d.settings.demoMode == null) d.settings.demoMode = true;
     d.staff.forEach(function (s) { if (!s.perm) s.perm = SM.rolePreset(s.role); if (s.active == null) s.active = true; });
     if (!d.settings.staffId || !SM.staffById(d.settings.staffId)) d.settings.staffId = (d.staff[0] || {}).id || '';
   };

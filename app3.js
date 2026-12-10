@@ -1481,7 +1481,8 @@
   function commCard() {
     var m0 = monthStart();
     var rows = (DB().staff || []).filter(function (s) { return s.active !== false; }).map(function (s) {
-      var tot = (DB().sales || []).reduce(function (a, x) { return a + (x.status === 'void' ? 0 : (x.ts >= m0 && x.cashier === L(s.name) ? x.total : 0)); }, 0);
+      var full = (s.name || []).join(',');
+      var tot = (DB().sales || []).reduce(function (a, x) { var c = x.cashier || ''; var mine = c === L(s.name) || c === full || c.indexOf(L(s.name)) >= 0; return a + (x.status === 'void' ? 0 : (x.ts >= m0 && mine ? x.total : 0)); }, 0);
       var rate = s.comm || 0;
       return { s: s, tot: SM.r2(tot), rate: rate, comm: SM.r2(tot * rate / 100) };
     }).sort(function (a, b) { return b.comm - a.comm; });
@@ -1612,7 +1613,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 21, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 22, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

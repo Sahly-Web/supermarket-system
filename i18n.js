@@ -2592,5 +2592,121 @@ SM.D = {
 "sync_bad_token": [
 "اكتب التوكن كامل",
 "Enter the full token"
+],
+"nav_staff": [
+"الموظفين",
+"Staff"
+],
+"staff_sub": [
+"كل موظف بيشوف إيه وبيعمل إيه",
+"What each staff member sees and can do"
+],
+"staff_hint": [
+"الأرقام السرية دي للتجربة بس، ومحفوظة في المتصفح ده لوحده — مش حماية حقيقية. غيّر الوظيفة أو الصلاحيات وحدد كل موظف يشوف إيه ويعمل إيه، والكاشير يبيع من غير ما يشوف سعر الشراء ولا الأرباح.",
+"These PINs are for the demo only and are saved in this browser — not real security. Change the role or the permissions to set what each person sees and does; the cashier sells without seeing cost price or profit."
+],
+"who_working": [
+"مين اللي شغال دلوقتي؟",
+"Who is working now?"
+],
+"who_working_hint": [
+"اختار الموظف واكتب رقمه السري، والصلاحيات بتتغير على طول.",
+"Pick a staff member and enter their PIN; permissions change right away."
+],
+"staff_now": [
+"شغال دلوقتي",
+"On now"
+],
+"switch_to": [
+"دخول",
+"Switch in"
+],
+"pin": [
+"الرقم السري",
+"PIN"
+],
+"pin_hint": [
+"٤ أرقام. صاحب المحل يشوفه من شاشة الموظفين.",
+"4 digits. The owner can see it on the staff screen."
+],
+"pin_wrong": [
+"الرقم السري غلط",
+"Wrong PIN"
+],
+"pin_title": [
+"الرقم السري",
+"PIN"
+],
+"enter": [
+"دخول",
+"Enter"
+],
+"staff_switched": [
+"تم الدخول باسم {0}",
+"Now using {0}"
+],
+"add_staff": [
+"موظف جديد",
+"New staff member"
+],
+"role": [
+"الوظيفة",
+"Role"
+],
+"perms_title": [
+"الصلاحيات",
+"Permissions"
+],
+"perm_seeCost": [
+"يشوف سعر الشراء",
+"Sees cost price"
+],
+"perm_seeProfit": [
+"يشوف الأرباح",
+"Sees profit"
+],
+"perm_canEdit": [
+"يضيف ويعدل ويحذف",
+"Adds, edits and deletes"
+],
+"perm_canStock": [
+"المخزن والجرد والتوالف",
+"Stock, counts and waste"
+],
+"perm_canPurchases": [
+"المشتريات والموردين",
+"Purchases and suppliers"
+],
+"perm_canReports": [
+"التقارير واليوميات",
+"Reports and daily close"
+],
+"perm_canSettings": [
+"إعدادات المحل والموظفين",
+"Shop settings and staff"
+],
+"no_perm_view": [
+"الشاشة دي مش متاحة للوظيفة اللي داخلة بيها",
+"This screen is not available for the current role"
+],
+"no_perm_act": [
+"التعديل والحذف لصاحب المحل بس",
+"Editing and deleting are for the owner only"
+],
+"role_chip_title": [
+"تغيير الموظف اللي شغال",
+"Change who is working"
+],
+"staff_deactivated": [
+"الموظف اتوقف",
+"Staff member deactivated"
+],
+"staff_drop_confirm": [
+"توقف الموظف {0}؟ مش هيقدر يدخل تاني.",
+"Deactivate {0}? They will not be able to sign in again."
+],
+"staff_name_req": [
+"اكتب اسم الموظف",
+"Enter the staff name"
 ]
 };

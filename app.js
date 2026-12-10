@@ -141,11 +141,17 @@
   function catOpts(sel, all) { var a = (all ? [['', t('all_cats')]] : []); SM.CATS.forEach(function (c) { a.push([c[0], c[SM.isAr() ? 1 : 2]]); }); return opts(a, sel); }
   function pname(p) { return esc(L(p.name)); }
   function unitName(u) { return t('unit_' + u); }
-  function qtyF(q, u) { return num(q, u === 'kg' ? 3 : 0).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }
+  function trimNum(q, dec) {
+    var v = +q || 0, d = 0;
+    for (d = 0; d < dec; d++) { if (Math.abs(v * Math.pow(10, d) - Math.round(v * Math.pow(10, d))) < 1e-6) break; }
+    return num(v, d);
+  }
+  function qtyF(q, u) { return trimNum(q, u === 'kg' ? 3 : 0); }
+  function qty2(q) { return trimNum(q, 2); }
   function dtcell(v) { return '<span class="dt">' + esc(SM.dateF(v)) + '</span><div class="sub dt">' + esc(SM.timeF(v)) + '</div>'; }
   function dts(v) { return '<span class="dt">' + esc(SM.dtF(v)) + '</span>'; }
   function dtsD(v) { return '<span class="dt">' + esc(SM.dateF(v)) + '</span>'; }
-  function qtyS(q) { return num(q, Math.abs(q % 1) < 1e-9 ? 0 : 3); }
+  function qtyS(q) { return trimNum(q, Math.abs(q % 1) < 1e-9 ? 0 : 3); }
   function saleLineName(l) { return esc(L(l.name)); }
   function supName(id) { var s = SM.find('suppliers', id); return s ? esc(L(s.name)) : '-'; }
   function custName(id) { var c = id && SM.find('customers', id); return c ? esc(L(c.name)) : t('walkin'); }
@@ -771,10 +777,10 @@
     },
     moveList: function () {
       var ids = S.q ? searchProducts(S.q).map(function (p) { return p.id; }) : null;
-      var rows = db.moves.slice().reverse().filter(function (m) { return (!S.mt || m.type === S.mt) && (!ids || ids.indexOf(m.pid) >= 0); }).slice(0, 200);
+      var lim = S.mlim || 200, all = db.moves.slice().reverse().filter(function (m) { return (!S.mt || m.type === S.mt) && (!ids || ids.indexOf(m.pid) >= 0); }), rows = all.slice(0, lim);
       return table([{ h: t('date') }, { h: t('product') }, { h: t('location') }, { h: t('type') }, { h: t('qty_change'), c: 'n' }, { h: t('balance'), c: 'n' }, { h: t('reference') }], rows.map(function (m) {
         var p = SM.prod(m.pid); return [esc(SM.dtF(m.ts)), p ? pname(p) : '-', esc(SM.locName(m.loc)), badge(t('mv_' + m.type), m.qty < 0 ? 'warn' : 'ok'), '<b class="' + (m.qty < 0 ? 'neg' : 'pos') + ' ltr">' + (m.qty > 0 ? '+' : '') + qtyS(m.qty) + '</b>', m.bal == null ? '-' : qtyS(m.bal), '<span class="ltr">' + esc(m.ref || '') + '</span>' + (m.note ? '<div class="sub">' + esc(m.note) + '</div>' : '')];
-      }), { empty: t('no_data') });
+      }), { empty: t('no_data') }) + (all.length > lim ? '<div class="tfoot">' + t('showing_n', num(lim), num(all.length)) + ' <button class="btn ghost sm" data-act="moreMoves">' + t('show_more') + '</button></div>' : '');
     },
 
     low: function () {
@@ -898,6 +904,7 @@
         var dc = e.target.closest('[data-day]'); if (dc) { S.day = dc.dataset.day; rerender(); return; }
         var dd = e.target.closest('[data-dead]'); if (dd) { S.deadDays = +dd.dataset.dead; rerender(); return; }
         var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
+        if (a === 'moreMoves') { S.mlim = (S.mlim || 200) + 200; $('#res', m).innerHTML = self.moveList(); return; }
         if (a === 'transfer') transferForm(); else if (a === 'adjust') adjustForm(); else if (a === 'tr1') transferForm(b.dataset.id); else if (a === 'adj1') adjustForm(b.dataset.id)
         else if (a === 'hist') histModal(b.dataset.id);
         else if (a === 'poSel') poFromLow();
@@ -1419,11 +1426,11 @@
         if (S.pm && !s.pay[S.pm]) return false; if (s.ts < from || s.ts > to) return false;
         if (q) { var c = s.cust && SM.find('customers', s.cust); if ((s.no + ' ' + (c ? c.name.join(' ') : '')).toLowerCase().indexOf(q) < 0) return false; } return true;
       });
-      var tot = rows.reduce(function (a, s) { return a + s.total; }, 0);
-      return table([{ h: t('invoice') }, { h: t('date') }, { h: t('cashier') }, { h: t('customer') }, { h: t('items'), c: 'n' }, { h: t('total'), c: 'n' }, { h: t('payment') }, { h: t('status') }, { h: '', c: 'act' }], rows.slice(0, 150).map(function (s) {
+      var tot = rows.reduce(function (a, s) { return a + s.total; }, 0), lim = S.lim || 150;
+      return table([{ h: t('invoice') }, { h: t('date') }, { h: t('cashier') }, { h: t('customer') }, { h: t('items'), c: 'n' }, { h: t('total'), c: 'n' }, { h: t('payment') }, { h: t('status') }, { h: '', c: 'act' }], rows.slice(0, lim).map(function (s) {
         var r = ['<b class="ltr">' + esc(s.no) + '</b>', dts(s.ts), esc(L(s.cashier)), custName(s.cust), num(s.lines.length), '<b>' + money(s.total) + '</b>', Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(payLabel).join(' + '), saleStatus(s), '<button class="btn ghost sm" data-act="view" data-id="' + s.id + '">' + t('view') + '</button>'];
         r.attr = 'data-id="' + s.id + '"'; return r;
-      }), { empty: t('no_data') }) + '<div class="tfoot">' + t('n_invoices', num(rows.length)) + ' · ' + t('total') + ': <b>' + money(tot) + '</b>' + (rows.length > 150 ? ' · ' + t('showing_150') : '') + '</div>';
+      }), { empty: t('no_data') }) + '<div class="tfoot">' + t('n_invoices', num(rows.length)) + ' · ' + t('total') + ': <b>' + money(tot) + '</b>' + (rows.length > lim ? ' · ' + t('showing_n', num(lim), num(rows.length)) + ' <button class="btn ghost sm" data-act="more">' + t('show_more') + '</button>' : '') + '</div>';
     },
     rets: function () {
       return table([{ h: t('number') }, { h: t('date') }, { h: t('invoice') }, { h: t('reason') }, { h: t('refund_method') }, { h: t('refund_total'), c: 'n' }, { h: '', c: 'act' }], db.returns.slice().reverse().map(function (r) {
@@ -1437,6 +1444,7 @@
       m.addEventListener('click', function (e) {
         var tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; rerender(); return; }
         var b = e.target.closest('[data-act]'); if (!b) return;
+        if (b.dataset.act === 'more') { S.lim = (S.lim || 150) + 150; up(); return; }
         if (b.dataset.act === 'view') invoiceView(SM.find('sales', b.dataset.id));
         if (b.dataset.act === 'exp') { var rows = [['invoice', 'date', 'cashier', 'customer', 'items', 'subtotal', 'discount', 'vat', 'total', 'cash', 'card', 'wallet', 'instapay', 'returned']]; db.sales.forEach(function (s) { var c = s.cust && SM.find('customers', s.cust); rows.push([s.no, new Date(s.ts).toISOString(), L(s.cashier), c ? L(c.name) : '', s.lines.length, s.sub, s.cd, s.tax, s.total, s.pay.cash || 0, s.pay.card || 0, s.pay.wallet || 0, s.pay.instapay || 0, SM.saleReturned(s)]); }); SM.download('invoices.csv', SM.csv(rows)); }
       });
@@ -1574,7 +1582,7 @@
     t_sales: function () {
       var d = this.data(), a = d.a, days = Math.max(1, Math.min(30, Math.round((d.r[1] - d.r[0]) / 86400e3)));
       var keys = Object.keys(a.byDay).sort().reverse();
-      return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue), t('net_of_returns')) + kpi(t('orders'), num(a.orders), t('avg_basket') + ': ' + money(a.orders ? a.revenue / a.orders : 0)) + kpi(t('items_sold'), qtyS(a.items)) + kpi(t('refunds'), money(a.refunds), t('discounts') + ': ' + money(a.disc)) + '</div>' +
+      return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue), t('net_of_returns')) + kpi(t('orders'), num(a.orders), t('avg_basket') + ': ' + money(a.orders ? a.revenue / a.orders : 0)) + kpi(t('items_sold'), qty2(a.items)) + kpi(t('refunds'), money(a.refunds), t('discounts') + ': ' + money(a.disc)) + '</div>' +
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('sales_by_day') + '</h3></div>' + barChart(a.byDay, Math.min(30, Math.max(7, days))) + '</div><div class="card"><div class="cardhead"><h3>' + t('by_payment') + '</h3></div>' + table([{ h: t('payment') }, { h: t('amount'), c: 'n' }, { h: '%', c: 'n' }], ['cash', 'card', 'wallet', 'instapay'].map(function (k) { var v = a.pay[k] || 0; return [payLabel(k), money(v), SM.pct(a.revenue ? v / a.revenue * 100 : 0)]; })) + '</div></div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('daily_table') + '</h3></div>' + table([{ h: t('date') }, { h: t('revenue'), c: 'n' }, { h: t('cogs'), c: 'n' }, { h: t('profit'), c: 'n' }], keys.map(function (k) { return [esc(SM.dayLabel(k)), money(a.byDay[k]), money(a.byDayCost[k] || 0), '<b class="' + ((a.byDayProfit[k] || 0) < 0 ? 'neg' : 'pos') + '">' + money(a.byDayProfit[k] || 0) + '</b>']; })) + '</div>';
     },

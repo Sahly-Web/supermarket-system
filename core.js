@@ -506,10 +506,32 @@
     if (!d.seq.staff) d.seq.staff = d.staff.length;
     if (d.settings.ownerWa == null) d.settings.ownerWa = '';
     if (d.settings.demoMode == null) d.settings.demoMode = true;
+    if (!d.audit) d.audit = [];
+    if (d.settings.maxDisc == null) d.settings.maxDisc = 0;
+    if (d.settings.lockMin == null) d.settings.lockMin = 3;
+    if (d.settings.taxNo == null) d.settings.taxNo = '';
     d.staff.forEach(function (s) { if (!s.perm) s.perm = SM.rolePreset(s.role); if (s.active == null) s.active = true; });
     if (!d.settings.staffId || !SM.staffById(d.settings.staffId)) d.settings.staffId = (d.staff[0] || {}).id || '';
   };
   SM.actor = function () { var sh = SM.openShift(); return sh ? SM.L(sh.cashier) : (SM.isAr() ? 'صاحب المحل' : 'Owner'); };
+
+  /* ---------- audit trail (idea 30) ---------- */
+  SM.audit = function (act, detail) {
+    if (!db.audit) db.audit = [];
+    var me = SM.staff();
+    db.audit.unshift({ ts: Date.now(), who: SM.actor(), sid: me.id, role: me.role, act: act, detail: detail || '' });
+    if (db.audit.length > 3000) db.audit.length = 3000;
+  };
+  /* staff who may approve a sensitive action (ideas 27, 28) */
+  SM.managers = function () {
+    return (db.staff || []).filter(function (s) { return s.active !== false && s.pin && (s.role === 'owner' || s.role === 'supervisor'); });
+  };
+  SM.managerPin = function (pin) {
+    var v = String(pin || '').replace(/\D/g, ''), out = null;
+    if (!v) return null;
+    SM.managers().forEach(function (s) { if (!out && String(s.pin) === v) out = s; });
+    return out;
+  };
 
   /* ---------- staff, roles & permissions (idea 15) ---------- */
   var PERM_KEYS = ['seeCost', 'seeProfit', 'canEdit', 'canStock', 'canPurchases', 'canReports', 'canSettings'];

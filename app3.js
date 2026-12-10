@@ -1414,12 +1414,13 @@
     X.modal({ title: title, body: '<p class="hint">' + A('كود المدير مطلوب للموافقة', 'A manager code is needed to approve') + '</p>' +
         X.field(A('كود المدير', 'Manager code'), '<input id="x3mp" type="password" inputmode="numeric" maxlength="6" class="ltr" autocomplete="off">') +
         '<div class="formerr" id="x3me" role="alert"></div>',
-      foot: [{ label: t('enter'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: closeModal }],
+      foot: [{ label: t('enter'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: function () { if (X.closeModal) X.closeModal(); else { var cb = document.querySelector('.modal .x'); if (cb) cb.click(); } } }],
       onOpen: function (el) { var i = document.getElementById('x3mp'); if (i) i.focus(); } });
     function go() {
       var s = SM.managerPin(document.getElementById('x3mp') ? document.getElementById('x3mp').value : '');
       if (!s) { var e2 = document.getElementById('x3me'); if (e2) e2.textContent = A('الكود غلط', 'Wrong code'); var i2 = document.getElementById('x3mp'); if (i2) { i2.value = ''; i2.focus(); } return; }
-      closeModal(); onOk(s);
+      if (X.closeModal) X.closeModal(); else { var cb2 = document.querySelector('.modal .x'); if (cb2) cb2.click(); }
+      onOk(s);
     }
   }
   function nrCard() {
@@ -1527,7 +1528,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 19, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 20, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

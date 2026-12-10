@@ -183,8 +183,12 @@
       seen[key] = 1;
       if (hashes[key] !== h) { hashes[key] = h; changed.push({ coll: r.coll, id: r.id, op: 'put', ts: Date.now(), data: r.data }); }
     });
+    var pre = demoPre(db);
     Object.keys(hashes).forEach(function (key) {
       if (seen[key]) return;
+      /* never tombstone a key from the other namespace: demo rows and real rows
+         live side by side in the sheet and must not delete each other. */
+      if (key.indexOf(pre) !== 0) return;
       var parts = key.split('/');
       delete hashes[key];
       changed.push({ coll: parts[0], id: parts.slice(1).join('/'), op: 'del', ts: Date.now(), data: null });

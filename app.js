@@ -1572,6 +1572,7 @@
         '<div class="kpis">' + kpi(t('credit_balance'), money(balTot), t('nav_customers') + ': ' + num(db.customers.length)) + kpi(t('credit_note'), money(openTot), t('credit_open_n', num(open.length)), open.length ? 'warn' : '') + '</div>' +
         '<div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_customers')) + '" value="' + esc(S.q) + '" autocomplete="off"></div></div><div id="res">' + this.list() + '</div></div>' +
         '<div class="card">' + ordersCard() + '</div>' +
+        (window.__SMX_WB ? window.__SMX_WB.card() : '') +
         '<div class="card"><div class="cardhead"><h3>' + t('credit_note') + '</h3><button class="btn ghost sm" data-act="cnote">' + ic('plus') + t('credit_add') + '</button></div><p class="hint">' + t('credit_note_sub') + '</p>' + this.notes() + '</div>';
     },
     list: function () {
@@ -1597,6 +1598,7 @@
         if (a === 'new') partyForm('customers'); else if (a === 'edit') partyForm('customers', SM.find('customers', b.dataset.id));
         else if (a === 'view') custView(SM.find('customers', b.dataset.id));
         else if (a === 'cnote') creditNoteForm();
+        else if (a === 'wbsave') { if (window.__SMX_WB) window.__SMX_WB.save(); }
         else if (a === 'cpaid') { var cd = db.credits.filter(function (x) { return x.id === b.dataset.id; })[0]; if (cd) settleCredit(cd); }
       });
     }
@@ -1716,6 +1718,7 @@
         s.lines.forEach(function (l) { SM.move(l.pid, db.settings.posLoc, l.qty, 'void', s.no, ''); });
         SM.audit('void_invoice', s.no + ' · ' + t('vr_' + why) + (note ? ' · ' + note : '') + ' · ' + SM.moneyTxt(s.total) + ' · ' + L(mgr.name));
         SM.save(); toast(t('void_done', s.no), 'ok'); rerender();
+        if (window.__SMX_AL) window.__SMX_AL.notifyVoid(s.no, s.total, L(mgr.name));
       });
     }
   }
@@ -1746,9 +1749,12 @@
 
   /* ================= SHIFTS ================= */
   function openShiftForm(after) {
-    modal({ title: t('open_shift'), body: field(t('opening_cash'), '<input id="os" type="number" min="0" step="0.01" value="500" data-autofocus>', '', t('opening_hint')) + field(t('cashier'), '<input id="oc" value="' + esc(L(SM.staff().role === 'cashier' ? SM.staff().name : db.settings.cashier)) + '">'), foot: [{ label: t('open_shift'), cls: 'pri', fn: function () {
+    var locs = SM.allLocs().map(function (l) { return [l, SM.locName(l)]; });
+    var curLoc = db.settings.posLoc || 'floor';
+    modal({ title: t('open_shift'), body: field(t('opening_cash'), '<input id="os" type="number" min="0" step="0.01" value="500" data-autofocus>', '', t('opening_hint')) + field(t('shift_branch'), '<select id="obr">' + opts(locs, curLoc) + '</select>', '', t('shift_branch_hint')) + field(t('cashier'), '<input id="oc" value="' + esc(L(SM.staff().role === 'cashier' ? SM.staff().name : db.settings.cashier)) + '">'), foot: [{ label: t('open_shift'), cls: 'pri', fn: function () {
       var v = Math.max(0, readNum($('#os'))), nm = $('#oc').value.trim() || L(db.settings.cashier);
-      var sh = { id: SM.id('sh', 'shift'), no: db.seq.shift, cashier: nm, openedAt: Date.now(), opening: SM.r2(v), closedAt: null, counted: null, expected: null, diff: null, note: '' };
+      var br = $('#obr') ? $('#obr').value : (db.settings.posLoc || 'floor');
+      var sh = { id: SM.id('sh', 'shift'), no: db.seq.shift, cashier: nm, branch: br, openedAt: Date.now(), opening: SM.r2(v), closedAt: null, counted: null, expected: null, diff: null, note: '' };
       db.shifts.push(sh); SM.save(); closeModal(); toast(t('shift_opened'), 'ok'); if (after) after(); else rerender(); updateShiftChip();
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
   }
@@ -1758,7 +1764,7 @@
       var cur = '';
       if (sh) {
         var tt = SM.shiftTotals(sh);
-        cur = '<div class="card"><div class="cardhead"><h3>' + t('current_shift') + ' #' + num(sh.no) + '</h3>' + badge(t('shift_open'), 'ok') + '</div><div class="kvs"><div><span>' + t('cashier') + '</span><b>' + esc(L(sh.cashier)) + '</b></div><div><span>' + t('opened') + '</span><b>' + esc(SM.dtF(sh.openedAt)) + '</b></div><div><span>' + t('orders') + '</span><b>' + num(tt.orders) + '</b></div><div><span>' + t('total_sales') + '</span><b>' + money(tt.sales) + '</b></div></div>' + this.recon(sh, tt) + '</div>';
+        cur = '<div class="card"><div class="cardhead"><h3>' + t('current_shift') + ' #' + num(sh.no) + '</h3>' + badge(t('shift_open'), 'ok') + '</div><div class="kvs"><div><span>' + t('cashier') + '</span><b>' + esc(L(sh.cashier)) + '</b></div><div><span>' + t('shift_branch') + '</span><b>' + esc(SM.locName(sh.branch || 'floor')) + '</b></div><div><span>' + t('opened') + '</span><b>' + esc(SM.dtF(sh.openedAt)) + '</b></div><div><span>' + t('orders') + '</span><b>' + num(tt.orders) + '</b></div><div><span>' + t('total_sales') + '</span><b>' + money(tt.sales) + '</b></div></div>' + this.recon(sh, tt) + '</div>';
       } else cur = '<div class="card empty-state">' + ic('shifts', 'big') + '<h3>' + t('no_open_shift') + '</h3><p>' + t('no_open_shift_text') + '</p></div>';
       var hist = db.shifts.filter(function (x) { return x.closedAt; }).slice().reverse().slice(0, 40);
       return h + cur + '<div class="card"><h3>' + t('shift_history') + '</h3>' + table([{ h: '#' }, { h: t('cashier') }, { h: t('opened') }, { h: t('closed') }, { h: t('expected_cash'), c: 'n' }, { h: t('counted_cash'), c: 'n' }, { h: t('difference'), c: 'n' }, { h: '', c: 'act' }], hist.map(function (x) {
@@ -1787,7 +1793,8 @@
     var tt = SM.shiftTotals(sh);
     modal({ title: t('close_shift'), body: V.shifts.recon(sh, tt) + field(t('counted_cash'), '<input id="cs_c" type="number" min="0" step="0.01" data-autofocus>', '', t('count_hint')) + '<div class="diffbox" id="cs_d">' + t('difference') + ': —</div>' + field(t('note'), '<input id="cs_n" maxlength="100">') + '<div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('close_shift'), cls: 'danger', fn: function () {
       var v = $('#cs_c').value; if (v === '') { $('#ferr').textContent = t('err_count'); $('#cs_c').focus(); return; }
-      v = SM.r2(readNum($('#cs_c'))); sh.counted = v; sh.expected = tt.expected; sh.diff = SM.r2(v - tt.expected); sh.closedAt = Date.now(); sh.note = $('#cs_n').value; SM.save(); closeModal(); cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 }; toast(t('shift_closed'), 'ok'); rerender(); updateShiftChip();
+      v = SM.r2(readNum($('#cs_c'))); sh.counted = v; sh.expected = tt.expected; sh.diff = SM.r2(v - tt.expected); sh.closedAt = Date.now(); sh.note = $('#cs_n').value; SM.save();
+      if (sh.diff && window.__SMX_AL) window.__SMX_AL.notifyDiff(sh.diff, sh.no); closeModal(); cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 }; toast(t('shift_closed'), 'ok'); rerender(); updateShiftChip();
       setTimeout(function () { pfOpen('Shift ' + sh.no, shiftDocBuilder(sh), { start: db.settings.fmt }); }, 50);
     } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }], onOpen: function (el) {
       $('#cs_c', el).addEventListener('input', function (e) { var d = SM.r2(readNum(e.target) - tt.expected), box = $('#cs_d', el); box.className = 'diffbox ' + (d === 0 ? 'ok' : (d < 0 ? 'bad' : 'warn')); box.innerHTML = t('difference') + ': <b>' + (d > 0 ? '+' : '') + money(d) + '</b> · ' + t(d === 0 ? 'balanced' : (d < 0 ? 'short' : 'over')); });
@@ -1840,6 +1847,8 @@
       var keys = Object.keys(a.byDay).sort().reverse();
       return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue), t('net_of_returns')) + kpi(t('orders'), num(a.orders), t('avg_basket') + ': ' + money(a.orders ? a.revenue / a.orders : 0)) + kpi(t('items_sold'), qty2(a.items)) + kpi(t('refunds'), money(a.refunds), t('discounts') + ': ' + money(a.disc)) + '</div>' +
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('sales_by_day') + '</h3></div>' + barChart(a.byDay, Math.min(30, Math.max(7, days))) + '</div><div class="card"><div class="cardhead"><h3>' + t('by_payment') + '</h3></div>' + table([{ h: t('payment') }, { h: t('amount'), c: 'n' }, { h: '%', c: 'n' }], ['cash', 'card', 'wallet', 'instapay'].map(function (k) { var v = a.pay[k] || 0; return [payLabel(k), money(v), SM.pct(a.revenue ? v / a.revenue * 100 : 0)]; })) + '</div></div>' +
+        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('by_branch') + '</h3></div>' + table([{ h: t('shift_branch') }, { h: t('orders'), c: 'n' }, { h: t('revenue'), c: 'n' }], Object.keys(a.byBranch || {}).sort(function (x, y) { return a.byBranch[y].rev - a.byBranch[x].rev; }).map(function (k) { return [esc(SM.locName(k)), num(a.byBranch[k].orders), money(a.byBranch[k].rev)]; }), { empty: t('no_data') }) + '</div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('by_cashier') + '</h3></div>' + table([{ h: t('cashier') }, { h: t('orders'), c: 'n' }, { h: t('revenue'), c: 'n' }], Object.keys(a.byCashier || {}).sort(function (x, y) { return a.byCashier[y].rev - a.byCashier[x].rev; }).map(function (k) { return [esc(k), num(a.byCashier[k].orders), money(a.byCashier[k].rev)]; }), { empty: t('no_data') }) + '</div></div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('daily_table') + '</h3></div>' + table([{ h: t('date') }, { h: t('revenue'), c: 'n' }, { h: t('cogs'), c: 'n' }, { h: t('profit'), c: 'n' }], keys.map(function (k) { return [esc(SM.dayLabel(k)), money(a.byDay[k]), money(a.byDayCost[k] || 0), '<b class="' + ((a.byDayProfit[k] || 0) < 0 ? 'neg' : 'pos') + '">' + money(a.byDayProfit[k] || 0) + '</b>']; })) + '</div>';
     },
     prodRows: function () { var a = this.data().a; return Object.keys(a.byProd).map(function (k) { return [SM.prod(k), a.byProd[k]]; }).filter(function (x) { return x[0]; }).sort(function (x, y) { return y[1].rev - x[1].rev; }); },
@@ -1984,74 +1993,6 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
   function devResult(k) { return (db.devTests || {})[k] || null; }
   function devMark(k, ok, note) { db.devTests = db.devTests || {}; db.devTests[k] = { ok: !!ok, ts: Date.now(), note: note || '' }; SM.save(); }
-  V.devices = {
-    render: function () {
-      function row(k, label) {
-        var r = devResult(k);
-        return [esc(label), r ? (r.ok ? badge(t('dev_ok'), 'ok') : badge(t('dev_bad'), 'bad')) : badge(t('dev_todo'), 'warn'), r ? esc(SM.dtF(r.ts)) : '-', r && r.note ? esc(r.note) : '-'];
-      }
-      return head('nav_devices', 'devices_sub', '') +
-        '<div class="card"><h3>' + t('dev_scanner') + '</h3><p class="hint">' + t('dev_scanner_hint') + '</p>' +
-        '<div class="searchbox">' + ic('search') + '<input id="d_scan" type="text" autocomplete="off" placeholder="' + esc(t('dev_scanner_ph')) + '"></div><div id="d_scan_res" class="hint"></div></div>' +
-        '<div class="card"><h3>' + t('dev_printer') + '</h3><p class="hint">' + t('dev_printer_hint') + '</p>' +
-        '<div class="rowbtns"><button class="btn ghost" data-act="devprint">' + ic('print') + t('dev_print_test') + '</button><button class="btn ghost" data-act="devprintok">' + t('dev_yes') + '</button><button class="btn ghost" data-act="devprintno">' + t('dev_no_btn') + '</button></div></div>' +
-        '<div class="card"><h3>' + t('dev_drawer') + '</h3><p class="hint">' + t('dev_drawer_hint') + '</p>' +
-        '<div class="rowbtns"><button class="btn ghost" data-act="devdrawer">' + ic('cash') + t('dev_drawer_open') + '</button><button class="btn ghost" data-act="devdrawerok">' + t('dev_yes') + '</button><button class="btn ghost" data-act="devdrawerno">' + t('dev_no_btn') + '</button></div></div>' +
-        '<div class="card"><h3>' + t('dev_screen') + '</h3>' +
-        table([{ h: t('item') }, { h: t('value') }], [
-          [t('dev_size'), '<span class="ltr">' + esc(window.innerWidth + ' x ' + window.innerHeight) + '</span>'],
-          [t('dev_touch'), navigator.maxTouchPoints ? t('dev_yes') : t('dev_no_btn')],
-          [t('dev_pixel'), '<span class="ltr">' + esc(String(window.devicePixelRatio || 1)) + '</span>'],
-          [t('dev_browser'), '<span class="ltr">' + esc(String(navigator.userAgent).slice(0, 70)) + '</span>']
-        ]) + '</div>' +
-        '<div class="card"><h3>' + t('dev_install') + '</h3><p class="hint">' + t('dev_install_hint') + '</p>' +
-        '<div class="rowbtns">' + (deferredPrompt ? '<button class="btn pri" data-act="devinstall">' + ic('download') + t('dev_install_btn') + '</button>' : '<span class="hint">' + t('dev_install_manual') + '</span>') + '</div></div>' +
-        '<div class="card"><h3>' + t('dev_summary') + '</h3>' +
-        table([{ h: t('dev_device') }, { h: t('status') }, { h: t('date') }, { h: t('note') }], [row('scan', t('dev_scanner')), row('print', t('dev_printer')), row('drawer', t('dev_drawer'))]) +
-        '<div class="rowbtns"><button class="btn ghost" data-act="devclear">' + t('dev_clear') + '</button></div></div>';
-    },
-    bind: function (m) {
-      var st = { t0: 0, n: 0 };
-      var inp = $('#d_scan', m);
-      if (inp) {
-        inp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            var v = inp.value.trim(), dt = st.t0 ? (Date.now() - st.t0) : 0, keys = st.n;
-            st.t0 = 0; st.n = 0;
-            if (!v) return;
-            var fast = keys >= 4 && dt < 500;
-            var line = (fast ? t('dev_scan_fast') : t('dev_scan_manual')) + ' · ' + v + (dt ? ' · ' + num(dt) + ' ms' : '');
-            var p = SM.prod ? db.products.filter(function (x) { return x.code === v; })[0] : null;
-            $('#d_scan_res', m).innerHTML = esc(line) + (p ? ' · ' + pname(p) : ' · ' + t('dev_scan_noprod'));
-            devMark('scan', true, line);
-            inp.value = ''; e.preventDefault();
-          } else if (e.key && e.key.length === 1) { if (!st.t0) st.t0 = Date.now(); st.n++; }
-        });
-        setTimeout(function () { inp.focus(); }, 50);
-      }
-      m.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-act]'); if (!b) return; var act = b.dataset.act;
-        if (act === 'devprint') {
-          pfOpen(t('dev_print_test'), function () {
-            return '<div class="dhead"><div class="biz"><div class="nm">' + esc(L(db.settings.name)) + '</div><div class="sm">' + esc(L(db.settings.addr)) + '</div></div>' +
-              '<div class="dno"><div class="dtitle">' + t('dev_print_test') + '</div><div class="sm">' + esc(SM.dtF(Date.now())) + '</div></div></div>' +
-              '<p class="hint">' + t('dev_print_body') + '</p>';
-          }, { noLang: true, kind: 'doc', start: db.settings.fmt, formats: FMTS });
-        } else if (act === 'devprintok') { devMark('print', true, ''); toast(t('dev_saved'), 'ok'); rerender(); }
-        else if (act === 'devprintno') { devMark('print', false, ''); toast(t('dev_saved'), 'warn'); rerender(); }
-        else if (act === 'devdrawer') { drawerOpen(); }
-        else if (act === 'devdrawerok') { devMark('drawer', true, ''); toast(t('dev_saved'), 'ok'); rerender(); }
-        else if (act === 'devdrawerno') { devMark('drawer', false, ''); toast(t('dev_saved'), 'warn'); rerender(); }
-        else if (act === 'devinstall') {
-          if (!deferredPrompt) return;
-          deferredPrompt.prompt();
-          deferredPrompt.userChoice.then(function () { deferredPrompt = null; rerender(); });
-        }
-        else if (act === 'devclear') { db.devTests = {}; SM.save(); toast(t('dev_saved'), 'ok'); rerender(); }
-      });
-    }
-  };
-
   /* ================= SETTINGS ================= */
   V.settings = {
     render: function () {
@@ -2409,6 +2350,23 @@
       '<div class="stepper"><button type="button" data-q="-1" aria-label="' + esc(t('decrease')) + '">' + ic('minus') + '</button><input class="qin" data-qi value="' + qtyF(l.qty, p.unit) + '" inputmode="decimal" aria-label="' + esc(t('qty')) + '"><button type="button" data-q="1" aria-label="' + esc(t('increase')) + '">' + ic('plus') + '</button></div>' +
       '<div class="cl-t">' + money(c ? c.net : 0) + '</div><button type="button" class="iconbtn" data-edit aria-label="' + esc(t('edit')) + '">' + ic('edit') + '</button><button type="button" class="iconbtn" data-del aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button></div>';
   }
+  /* ---------- customer display: a second window on the same device ---------- */
+  var custCh = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('sahly-pos') : null;
+  function displayPush(extra) {
+    if (!custCh) return;
+    var c = cartCalc();
+    try {
+      custCh.postMessage({ type: 'cart', shop: L(db.settings.name), ts: Date.now(), extra: extra || null,
+        items: c.lines.map(function (l) { return { n: L(l.name), q: l.qty, a: l.amt }; }),
+        sub: c.sub, disc: c.cd, total: c.total, count: c.lines.length });
+    } catch (e) {}
+  }
+  function openDisplay() {
+    var w = window.open(location.pathname + '#/display', 'sahly-display', 'width=1024,height=768');
+    if (!w) { toast(t('display_blocked'), 'warn'); return; }
+    try { w.focus(); } catch (e) {}
+    toast(t('display_opened'));
+  }
   function drawCart() {
     var box = $('#cartlines'); if (!box) return; var c = cartCalc();
     box.innerHTML = cart.lines.length ? cart.lines.map(lineHTML).join('') : '<div class="cartempty">' + ic('pos', 'big') + '<p>' + t('cart_empty') + '</p><small>' + t('cart_empty_hint') + '</small></div>';
@@ -2416,6 +2374,7 @@
     var n = cart.lines.length; $('#paybtn').disabled = !n; $('#paytot').innerHTML = n ? money(c.total) : ''; var cc = $('#cartcount'); if (cc) cc.textContent = num(n); var mt = $('#mobtotal'); if (mt) mt.innerHTML = money(c.total);
     var ts = $('#tiersel'); if (ts) { ts.value = cart.tier || ''; ts.classList.toggle('on', !!cart.tier); } var cu = $('#custbtn'); if (cu) cu.innerHTML = ic('user') + '<span>' + (cart.cust ? custName(cart.cust) : t('walkin')) + '</span>';
     var pk = $('#parkbtn'); if (pk) pk.querySelector('.pn').textContent = db.parked.length ? ' (' + num(db.parked.length) + ')' : '';
+    displayPush();
   }
   V.pos = {
     render: function () {
@@ -2428,7 +2387,7 @@
         '<div class="postabs"><button type="button" data-ptab="items" class="on">' + t('products') + '</button><button type="button" data-ptab="cart">' + t('cart') + ' (<span id="cartcount">0</span>) <b id="mobtotal"></b></button></div>' +
         '<div class="pos-l"><div class="scanrow">' + ic('labels') + '<input id="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('scan_ph')) + '" aria-label="' + esc(t('scan_ph')) + '" data-noenter><kbd class="hide-s">F2</kbd></div><div class="scanmsg" id="scanmsg" role="alert"></div><div class="pickres" id="sres" hidden></div>' +
         '<div class="chips scroll" role="group" aria-label="' + esc(t('category')) + '"><button class="chip' + (!S.cat ? ' on' : '') + '" data-cat="">' + t('all_cats') + '</button>' + SM.CATS.map(function (c) { return '<button class="chip' + (S.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '">' + c[SM.isAr() ? 1 : 2] + '</button>'; }).join('') + '</div><div class="tiles">' + tiles + '</div></div>' +
-        '<aside class="pos-r"><div class="cart-h"><button type="button" class="btn ghost sm" id="custbtn"></button><select id="tiersel" class="tiersel" aria-label="' + esc(t('tier_label')) + '"><option value="">' + t('tier_retail') + '</option>' + SM.tierDefs().map(function (x) { return '<option value="' + x.id + '">' + esc(L(x.name)) + '</option>'; }).join('') + '</select><button type="button" class="btn ghost sm" id="parkbtn">' + ic('pause') + t('hold') + '<span class="pn"></span></button><button type="button" class="btn ghost sm" id="clearbtn">' + ic('trash') + t('clear') + '</button></div><div class="cartlines" id="cartlines"></div>' +
+        '<aside class="pos-r"><div class="cart-h"><button type="button" class="btn ghost sm" id="custdisp" title="' + esc(t('cust_display')) + '">' + ic('devices') + '</button><button type="button" class="btn ghost sm" id="custbtn"></button><select id="tiersel" class="tiersel" aria-label="' + esc(t('tier_label')) + '"><option value="">' + t('tier_retail') + '</option>' + SM.tierDefs().map(function (x) { return '<option value="' + x.id + '">' + esc(L(x.name)) + '</option>'; }).join('') + '</select><button type="button" class="btn ghost sm" id="parkbtn">' + ic('pause') + t('hold') + '<span class="pn"></span></button><button type="button" class="btn ghost sm" id="clearbtn">' + ic('trash') + t('clear') + '</button></div><div class="cartlines" id="cartlines"></div>' +
         '<div class="cart-f"><div class="ctot" id="ctot"></div><div class="cart-b"><button type="button" class="btn ghost" id="drawerbtn" title="' + esc(t('drawer_hint')) + '">' + ic('box') + ' ' + t('drawer_btn') + '</button><button type="button" class="btn ghost" id="discbtn">% ' + t('discount') + ' <kbd>F4</kbd></button><button type="button" class="btn pri big" id="paybtn" disabled>' + t('pay') + ' <span id="paytot"></span> <kbd>F9</kbd></button></div></div></aside></div>';
     },
     bind: function (m) {
@@ -2460,7 +2419,7 @@
       m.addEventListener('change', function (e) { var qi = e.target.closest('[data-qi]'); if (!qi) return; var i = +qi.closest('.cl').dataset.i, v = readNum(qi); setQty(i, v); focusScan(); });
       m.addEventListener('keydown', function (e) { if (e.target.matches('[data-qi]') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
       $('#drawerbtn', m).addEventListener('click', drawerOpen);
-      $('#paybtn', m).addEventListener('click', payForm); $('#discbtn', m).addEventListener('click', discountForm); $('#custbtn', m).addEventListener('click', custPicker); $('#tiersel', m).addEventListener('change', function (e) { cart.tier = e.target.value || ''; drawCart(); });
+      $('#paybtn', m).addEventListener('click', payForm); $('#discbtn', m).addEventListener('click', discountForm); $('#custbtn', m).addEventListener('click', custPicker); $('#custdisp', m).addEventListener('click', openDisplay); $('#tiersel', m).addEventListener('change', function (e) { cart.tier = e.target.value || ''; drawCart(); });
       $('#clearbtn', m).addEventListener('click', function () { if (!cart.lines.length) return; confirmBox(t('clear_cart_confirm'), function () { cart.lines = []; cart.disc = { type: 'pct', v: 0 }; cart.cust = null; cart.sel = -1; drawCart(); }, { danger: true, yes: t('clear') }); });
       $('#parkbtn', m).addEventListener('click', parkMenu);
     }
@@ -2560,7 +2519,7 @@
       /* stock check at completion: anything still short and not acknowledged stops here */
       var short = cart.lines.filter(function (l) { return !l.ack && l.qty > availAt(SM.prod(l.pid)); });
       if (short.length) { closeModal(); modal({ title: t('stock_warn_title'), cls: 'warnmodal', body: '<p class="msg">' + t('short_lines') + '</p><ul>' + short.map(function (l) { var p = SM.prod(l.pid); return '<li>' + pname(p) + ': ' + qtyS(l.qty) + ' / ' + qtyS(availAt(p)) + '</li>'; }).join('') + '</ul>', foot: [{ label: t('cancel'), cls: 'ghost pri', id: 'swCancel', fn: closeModal }, { label: t('sell_anyway'), cls: 'danger-o', fn: function () { short.forEach(function (l) { l.ack = true; }); closeModal(); payForm(); } }] }); var cb = $('#swCancel'); if (cb) { cb.setAttribute('data-primary', ''); cb.focus(); } return; }
-      var sh = SM.openShift(), sale = SM.buildSale(db, cart); sale.id = 'inv' + (db.seq.sale + 1); sale.no = 'INV-' + (++db.seq.sale); sale.ts = Date.now(); sale.shift = sh.id; sale.cashier = sh.cashier; sale.cust = cart.cust; sale.tier = cart.tier || ''; sale.offer = sale.offer || '';
+      var sh = SM.openShift(), sale = SM.buildSale(db, cart); sale.id = 'inv' + (db.seq.sale + 1); sale.no = 'INV-' + (++db.seq.sale); sale.ts = Date.now(); sale.shift = sh.id; sale.cashier = sh.cashier; sale.branch = sh.branch || db.settings.posLoc || 'floor'; sale.cust = cart.cust; sale.tier = cart.tier || ''; sale.offer = sale.offer || '';
       sale.pay = {}; if (v.cash > 0) sale.pay.cash = SM.r2(v.cash); if (v.card > 0) sale.pay.card = SM.r2(v.card); if (v.wallet > 0) { sale.pay.wallet = SM.r2(v.wallet); sale.walletTo = el._wn; } if (v.instapay > 0) sale.pay.instapay = SM.r2(v.instapay); if (v.credit > 0 && cart.cust) sale.pay.credit = SM.r2(v.credit);
       sale.change = SM.r2(Math.max(0, v.cash - need)); sale.paid = SM.r2(v.cash + nc); sale.status = 'done'; sale.pts = 0;
       var crAmt = SM.r2(sale.pay.credit || 0), cashPart = SM.r2(sale.paid - crAmt);
@@ -2569,6 +2528,7 @@
       if (cart.cust) { var cu = SM.find('customers', cart.cust); if (cu) { sale.pts = Math.floor(sale.total / 10); cu.points += sale.pts; cu.spent = SM.r2(cu.spent + sale.total); cu.orders++; if (sale.pay.credit > 0) { cu.bal = SM.r2((cu.bal || 0) + sale.pay.credit); cu.ledger = cu.ledger || []; cu.ledger.push({ ts: sale.ts, type: 'sale', amt: sale.pay.credit, ref: sale.no, shift: sh.id }); } } }
       db.sales.push(sale); SM.save(); cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 }; setMsg('', ''); beep(true);
       closeModal(); doneModal(sale); drawCart();
+      displayPush({ thanks: true, total: sale.total, no: sale.no, change: sale.change || 0 });
     }
   }
   function doneModal(sale) {
@@ -2600,6 +2560,22 @@
   if (!sessionStorage.getItem('sahly-super-demo')) {
     modal({ title: t('demo_title'), body: '<p class="msg">' + t('demo_long') + '</p>', noX: true, noEsc: false, noFocus: false, foot: [{ label: t('demo_ok'), cls: 'pri', id: 'demoOk', fn: function () { try { sessionStorage.setItem('sahly-super-demo', '1'); } catch (e) {} closeModal(); } }], onClose: function () { try { sessionStorage.setItem('sahly-super-demo', '1'); } catch (e) {} } });
   }
+  (function bootAlerts() {
+    try {
+      var k = 'sahly-low-' + SM.dayKey(Date.now());
+      if (!localStorage.getItem(k)) { setTimeout(function () { if (window.__SMX_AL) window.__SMX_AL.boot(); }, 300); if (window.Notification && Notification.permission === 'granted') localStorage.setItem(k, '1'); }
+    } catch (e) {}
+  })();
   SM.onSaveError = function () { toast(t('storage_full'), 'bad'); };
+
+  /* ---------- bridge for app2.js (the second half of the app) ---------- */
+  window.__SMX = {
+    get db() { return db; }, get view() { return view; }, get S() { return S; },
+    prompt: function () { return deferredPrompt; }, setPrompt: function (v) { deferredPrompt = v; },
+    t: t, esc: esc, money: money, num: num, table: table, badge: badge, dts: dts, qtyS: qtyS, ic: ic,
+    modal: modal, toast: toast, field: field, opts: opts, readNum: readNum, waHref: waHref,
+    rerender: rerender, show: show, L: L, SM: SM, V: V, custCh: custCh, $: $, $$: $$,
+    devResult: devResult, devMark: devMark, pfOpen: pfOpen, drawerOpen: drawerOpen, head: head
+  };
   window.SM_app = { go: go, db: function () { return db; }, view: function () { return view; } };
 })();

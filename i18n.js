@@ -1748,5 +1748,241 @@ SM.D = {
 "oversold": [
 "بيع بالسالب",
 "sold into negative"
+],
+"inv_low": [
+"النواقص",
+"Shortages"
+],
+"inv_report": [
+"تقرير المخزن",
+"Stock report"
+],
+"inv_shortdays": [
+"سجل النواقص اليومي",
+"Daily shortage log"
+],
+"inv_days": [
+"سجل النواقص اليومي",
+"Daily shortage log"
+],
+"low_sub": [
+"أصناف وصلت للحد الأدنى أو خلصت. الكمية المقترحة محسوبة على معدل البيع آخر 30 يوم + حد إعادة الطلب.",
+"Items at or below the minimum, or out of stock. The suggested quantity is based on the last 30 days of sales plus the reorder level."
+],
+"avg_daily": [
+"معدل البيع/يوم",
+"Avg sold/day"
+],
+"days_left": [
+"يكفي كام يوم",
+"Days left"
+],
+"suggest_qty": [
+"الكمية المقترحة",
+"Suggested qty"
+],
+"select": [
+"اختيار",
+"Select"
+],
+"make_po_sel": [
+"أمر شراء للمحدد",
+"PO for selected"
+],
+"nothing_selected": [
+"اختار صنف واحد على الأقل",
+"Select at least one item"
+],
+"po_created": [
+"اتعمل أمر شراء بـ {0} صنف",
+"Purchase order created with {0} items"
+],
+"po_from_low": [
+"من قايمة النواقص",
+"From the shortages list"
+],
+"all_good_short": [
+"مفيش نواقص دلوقتي — كل الأصناف فوق الحد الأدنى.",
+"No shortages right now — every item is above its minimum."
+],
+"low_total": [
+"عدد الأصناف الناقصة",
+"Shortage items"
+],
+"no_sales_30": [
+"مفيش بيع 30 يوم",
+"no sales in 30 days"
+],
+"dead_stock": [
+"بضاعة راكدة",
+"Dead stock"
+],
+"dead_stock_hint": [
+"موجودة في المخزن ومفيش عليها بيع آخر 30 يوم — فلوس واقفة.",
+"In stock with no sales in the last 30 days — money sitting still."
+],
+"dead_stock_val": [
+"قيمة البضاعة الراكدة",
+"Dead stock value"
+],
+"stock_units": [
+"عدد الوحدات",
+"Units in stock"
+],
+"movement_30": [
+"حركة المخزن آخر 30 يوم",
+"Stock movement, last 30 days"
+],
+"mv_in": [
+"داخل",
+"In"
+],
+"mv_out": [
+"خارج",
+"Out"
+],
+"by_cat_stock": [
+"المخزون حسب التصنيف",
+"Stock by category"
+],
+"share": [
+"النسبة",
+"Share"
+],
+"top_value": [
+"أعلى 10 أصناف بالقيمة",
+"Top 10 items by value"
+],
+"prod_moves": [
+"سجل حركة الصنف",
+"Item movement history"
+],
+"move_log": [
+"سجل",
+"History"
+],
+"no_moves": [
+"مفيش حركة مسجلة للصنف ده",
+"No movements recorded for this item"
+],
+"low_badge": [
+"أصناف تحت الحد الأدنى",
+"Items below minimum"
+],
+"items_word": [
+"صنف",
+"items"
+],
+"days_logged": [
+"أيام مسجلة",
+"Days recorded"
+],
+"short_day": [
+"نواقص يوم {0}",
+"Shortages on {0}"
+],
+"short_avg": [
+"متوسط الأصناف الناقصة في اليوم",
+"Average shortage items per day"
+],
+"stock_that_day": [
+"المخزون آخر اليوم",
+"Stock at day end"
+],
+"no_short_day": [
+"مفيش نواقص مسجلة في اليوم ده — كل الأصناف كانت فوق الحد الأدنى.",
+"No shortages recorded that day — every item was above its minimum."
+],
+"st_low_shelf": [
+"الرف ناقص",
+"Shelf low"
+],
+"st_low_room": [
+"المخزن ناقص",
+"Store room low"
+],
+"st_low_both": [
+"الرف والمخزن ناقصين",
+"Shelf and store room low"
+],
+"shelf_short": [
+"نواقص الرف",
+"Shelf shortages"
+],
+"room_short": [
+"نواقص المخزن",
+"Store room shortages"
+],
+"shelf_short_hint": [
+"الرف بتاعها قرب يخلص — انقل من المخزن. الصنف ممكن يكون ناقص على الرف وفي نفس الوقت موجود في المخزن.",
+"Shelf stock is running low, so refill from the store room. An item can be short on the shelf while the store room still holds stock."
+],
+"room_short_hint": [
+"المخزن نفسه قرب يخلص — اطلب من المورد.",
+"The store room itself is running low, so order from the supplier."
+],
+"shelf_min": [
+"حد الرف",
+"Shelf threshold"
+],
+"room_min": [
+"حد المخزن",
+"Store-room threshold"
+],
+"from_room": [
+"المتاح في المخزن",
+"In store room"
+],
+"refill_qty": [
+"كمية النقل للرف",
+"Qty to move up"
+],
+"move_to_shelf": [
+"نقل للرف",
+"Move to shelf"
+],
+"moved_to_shelf": [
+"اتنقل {0} للرف",
+"Moved {0} to the shelf"
+],
+"nothing_in_room": [
+"مفيش كمية في المخزن",
+"Nothing in the store room"
+],
+"transfer_to_shelf": [
+"نقل من المخزن للرف",
+"Moved from store room to shelf"
+],
+"no_shelf_short": [
+"مفيش نواقص على الرف",
+"No shelf shortages"
+],
+"no_room_short": [
+"مفيش نواقص في المخزن",
+"No store-room shortages"
+],
+"short_log_note": [
+"السجل بيتسجل كل يوم لوحده، والرف والمخزن منفصلين. اضغط على أي يوم ترجع له.",
+"Logged day by day, with shelf and store room kept separate. Tap any day to go back to it."
+],
+"short_shelf_day": [
+"نواقص الرف في اليوم",
+"Shelf shortages that day"
+],
+"short_room_day": [
+"نواقص المخزن في اليوم",
+"Store-room shortages that day"
+],
+"no_short_shelf_day": [
+"مفيش نواقص على الرف في اليوم ده",
+"No shelf shortages that day"
+],
+"no_short_room_day": [
+"مفيش نواقص في المخزن في اليوم ده",
+"No store-room shortages that day"
+],
+"low_alert2": [
+"فيه {0} صنف ناقص على الرف و{1} صنف ناقص في المخزن",
+"{0} items short on the shelf and {1} short in the store room"
 ]
 };

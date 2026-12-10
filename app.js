@@ -1059,7 +1059,8 @@
           var p = SM.prod(l.pid), last = SM.supPrice(p, P.sup), cheap = SM.supCheapest(p), hint = '';
           if (last) hint = t('last_price') + ': ' + money(last) + (l.cost > last + 0.001 ? ' · <b class="neg">' + t('price_up_short') + '</b>' : '');
           if (cheap && cheap.sup !== P.sup) hint += (hint ? ' · ' : '') + t('cheapest_from') + ' ' + supName(cheap.sup) + ': ' + money(cheap.c);
-          return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>' + (hint ? '<div class="sub">' + hint + '</div>' : ''), '<input class="qty" type="number" min="0" step="any" value="' + l.qty + '" data-q="' + l.pid + '">', '<input class="qty" type="number" min="0" step="0.01" value="' + l.cost + '" data-c="' + l.pid + '">', money(SM.r2(l.qty * l.cost)), '<button class="iconbtn" data-rm="' + l.pid + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
+          if ((p.pack || 1) > 1) hint += (hint ? ' · ' : '') + num(p.pack) + ' ' + t('per_pack');
+          return [pname(p) + '<div class="sub cd">' + esc(p.code) + '</div>' + (hint ? '<div class="sub">' + hint + '</div>' : ''), '<input class="qty" type="number" min="0" step="any" value="' + l.qty + '" data-q="' + l.pid + '">', '<input class="qty" type="number" min="0" step="0.01" value="' + l.cost + '" data-c="' + l.pid + '">', money(SM.r2(l.qty * l.cost)), ((p.pack || 1) > 1 ? '<button class="btn ghost sm" data-carton="' + l.pid + '">+ ' + num(p.pack) + '</button> ' : '') + '<button class="iconbtn" data-rm="' + l.pid + '" aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button>'];
         }), { empty: t('add_lines_hint'), stack: false }) + '<div class="tfoot">' + t('total') + ': <b>' + money(total()) + '</b></div><div class="formerr" id="ferr" role="alert"></div>';
       var el = $('#pob');
       $('#p_sup', el).onchange = function (e) { P.sup = e.target.value; }; $('#p_loc', el).onchange = function (e) { P.loc = e.target.value; };
@@ -1067,6 +1068,7 @@
       $$('[data-q]', el).forEach(function (i) { i.onchange = function () { P.lines.filter(function (x) { return x.pid === i.dataset.q; })[0].qty = Math.max(0, readNum(i)); draw(); }; });
       $$('[data-c]', el).forEach(function (i) { i.onchange = function () { P.lines.filter(function (x) { return x.pid === i.dataset.c; })[0].cost = Math.max(0, readNum(i)); draw(); }; });
       $$('[data-rm]', el).forEach(function (b) { b.onclick = function () { P.lines = P.lines.filter(function (x) { return x.pid !== b.dataset.rm; }); draw(); }; });
+      $$('[data-carton]', el).forEach(function (b) { b.onclick = function () { var l = P.lines.filter(function (x) { return x.pid === b.dataset.carton; })[0], pk = SM.prod(l.pid).pack || 1; l.qty = SM.r3(l.qty + pk); draw(); }; });
     }
     draw();
     function commit(recv) {
@@ -1542,7 +1544,7 @@
   }
   function lineHTML(l, i) {
     var p = SM.prod(l.pid), c = cartCalc().lines[i];
-    return '<div class="cl' + (i === cart.sel ? ' sel' : '') + (l.ack ? ' ack' : '') + '" data-line="' + l.pid + '" data-i="' + i + '"><div class="cl-main"><b>' + pname(p) + '</b><span class="sub">' + money(p.price) + ' / ' + unitName(p.unit) + (l.disc ? ' · -' + num(l.disc) + '%' : '') + (l.ack ? ' · <em class="neg">' + t('oversold') + '</em>' : '') + '</span></div>' +
+    return '<div class="cl' + (i === cart.sel ? ' sel' : '') + (l.ack ? ' ack' : '') + '" data-line="' + l.pid + '" data-i="' + i + '"><div class="cl-main"><b>' + pname(p) + '</b><span class="sub">' + money(p.price) + ' / ' + unitName(p.unit) + (l.disc ? ' · -' + num(l.disc) + '%' : '') + (l.ack ? ' · <em class="neg">' + t('oversold') + '</em>' : '') + '</span>' + ((p.pack || 1) > 1 ? '<button type="button" class="btn ghost sm mini" data-carton="' + p.id + '">+ ' + num(p.pack) + ' ' + t('carton_word') + '</button>' : '') + '</div>' +
       '<div class="stepper"><button type="button" data-q="-1" aria-label="' + esc(t('decrease')) + '">' + ic('minus') + '</button><input class="qin" data-qi value="' + qtyF(l.qty, p.unit) + '" inputmode="decimal" aria-label="' + esc(t('qty')) + '"><button type="button" data-q="1" aria-label="' + esc(t('increase')) + '">' + ic('plus') + '</button></div>' +
       '<div class="cl-t">' + money(c ? c.net : 0) + '</div><button type="button" class="iconbtn" data-edit aria-label="' + esc(t('edit')) + '">' + ic('edit') + '</button><button type="button" class="iconbtn" data-del aria-label="' + esc(t('remove')) + '">' + ic('trash') + '</button></div>';
   }
@@ -1590,7 +1592,8 @@
         var pt = e.target.closest('[data-ptab]'); if (pt) { S.showCart = pt.dataset.ptab === 'cart'; $('#posroot').classList.toggle('show-cart', S.showCart); $$('[data-ptab]').forEach(function (b) { b.classList.toggle('on', b === pt); }); return; }
         var ac = e.target.closest('[data-act]'); if (ac && ac.dataset.act === 'openshift') { openShiftForm(); return; }
         var ln = e.target.closest('.cl'); if (ln) {
-          var i = +ln.dataset.i; if (e.target.closest('[data-q]')) { chgQty(i, +e.target.closest('[data-q]').dataset.q); } else if (e.target.closest('[data-del]')) { cart.lines.splice(i, 1); cart.sel = Math.min(cart.sel, cart.lines.length - 1); drawCart(); focusScan(); } else if (e.target.closest('[data-edit]')) editLine(i); else if (!e.target.closest('[data-qi]')) { cart.sel = i; drawCart(); focusScan(); }
+          var i = +ln.dataset.i; if (e.target.closest('[data-carton]')) { var pk = (SM.prod(cart.lines[i].pid).pack || 1); cart.lines[i].qty = SM.r3(cart.lines[i].qty + pk); drawCart(); flashLine(cart.lines[i].pid); return; }
+          if (e.target.closest('[data-q]')) { chgQty(i, +e.target.closest('[data-q]').dataset.q); } else if (e.target.closest('[data-del]')) { cart.lines.splice(i, 1); cart.sel = Math.min(cart.sel, cart.lines.length - 1); drawCart(); focusScan(); } else if (e.target.closest('[data-edit]')) editLine(i); else if (!e.target.closest('[data-qi]')) { cart.sel = i; drawCart(); focusScan(); }
         }
       });
       m.addEventListener('change', function (e) { var qi = e.target.closest('[data-qi]'); if (!qi) return; var i = +qi.closest('.cl').dataset.i, v = readNum(qi); setQty(i, v); focusScan(); });

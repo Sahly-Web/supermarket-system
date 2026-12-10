@@ -33,7 +33,7 @@
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>', pause: '<path d="M8 5v14M16 5v14"/>', check: '<path d="M5 12l4 4 10-10"/>',
     alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', download: '<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>', swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-    cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>',
+    cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>', instapay: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h11"/><circle cx="16" cy="13.5" r="1"/>', credit: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     chev: '<path d="M9 6l6 6-6 6"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'
   };
   function ic(n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; }
@@ -403,7 +403,7 @@
   function shiftDocBuilder(sh) {
     return function (f) {
       var tt = SM.shiftTotals(sh), closed = !!sh.closedAt;
-      var tot = [[t('opening_cash'), money(sh.opening)], [t('cash_sales'), money(tt.cash)], [t('card_sales'), money(tt.card)], [t('wallet_sales'), money(tt.wallet)], [t('total_sales'), money(tt.sales), 1], [t('cash_refunds'), '-' + money(tt.refCash)], [t('cash_in'), money(tt.cin)], [t('cash_out'), '-' + money(tt.cout)], [t('expected_cash'), money(tt.expected), 1]];
+      var tot = [[t('opening_cash'), money(sh.opening)], [t('cash_sales'), money(tt.cash)], [t('card_sales'), money(tt.card)], [t('wallet_sales'), money(tt.wallet)]].concat(Object.keys(tt.walletBy || {}).map(function (k) { return ['   ← ' + k, money(tt.walletBy[k])]; })).concat([[t('instapay_sales'), money(tt.instapay || 0)], [t('credit_sales'), money(tt.credit || 0)], [t('total_sales'), money(tt.sales), 1], [t('cash_refunds'), '-' + money(tt.refCash)], [t('cash_in'), money(tt.cin)], [t('cash_out'), '-' + money(tt.cout)], [t('expected_cash'), money(tt.expected), 1]]);
       if (closed) { tot.push([t('counted_cash'), money(sh.counted)]); tot.push([t('difference'), money(r2(sh.counted - tt.expected)), 1]); }
       return docHTML({ title: t('doc_shift'), no: '#' + sh.no, ts: sh.openedAt, meta: [[t('cashier'), esc(L(sh.cashier))], [t('opened'), esc(SM.dtF(sh.openedAt))], [t('closed'), closed ? esc(SM.dtF(sh.closedAt)) : '-'], [t('orders'), num(tt.orders)]], totals: tot, barcode: 'SH' + sh.no });
     };
@@ -1168,35 +1168,89 @@
   V.customers = {
     render: function () {
       S.q = S.q || '';
-      return head('nav_customers', 'customers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_customer') + '</button>') + '<div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_customers')) + '" value="' + esc(S.q) + '" autocomplete="off"></div></div><div id="res">' + this.list() + '</div></div>';
+      var open = db.credits.filter(function (c) { return !c.paid; });
+      var openTot = open.reduce(function (a, c) { return a + c.amt; }, 0);
+      var balTot = db.customers.reduce(function (a, c) { return a + (c.bal || 0); }, 0);
+      return head('nav_customers', 'customers_sub', '<button class="btn pri" data-act="new">' + ic('plus') + t('add_customer') + '</button>') +
+        '<div class="kpis">' + kpi(t('credit_balance'), money(balTot), t('nav_customers') + ': ' + num(db.customers.length)) + kpi(t('credit_note'), money(openTot), t('credit_open_n', num(open.length)), open.length ? 'warn' : '') + '</div>' +
+        '<div class="card"><div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_customers')) + '" value="' + esc(S.q) + '" autocomplete="off"></div></div><div id="res">' + this.list() + '</div></div>' +
+        '<div class="card"><div class="cardhead"><h3>' + t('credit_note') + '</h3><button class="btn ghost sm" data-act="cnote">' + ic('plus') + t('credit_add') + '</button></div><p class="hint">' + t('credit_note_sub') + '</p>' + this.notes() + '</div>';
     },
     list: function () {
       var q = normAr(digitsToLatin(S.q));
       var rows = db.customers.filter(function (c) { return !q || normAr(c.name[0] + ' ' + c.name[1] + ' ' + c.phone).indexOf(q) >= 0; });
-      return table([{ h: t('customer') }, { h: t('phone') }, { h: t('orders'), c: 'n' }, { h: t('total_spent'), c: 'n' }, { h: t('points'), c: 'n' }, { h: '', c: 'act' }], rows.map(function (c) {
-        return ['<b>' + esc(L(c.name)) + '</b>', '<span class="ltr">' + esc(c.phone) + '</span>', num(c.orders), money(c.spent), num(c.points), '<button class="btn ghost sm" data-act="view" data-id="' + c.id + '">' + t('view') + '</button> <button class="btn ghost sm" data-act="edit" data-id="' + c.id + '">' + ic('edit') + '</button>'];
+      return table([{ h: t('customer') }, { h: t('phone') }, { h: t('orders'), c: 'n' }, { h: t('total_spent'), c: 'n' }, { h: t('points'), c: 'n' }, { h: t('credit_bal'), c: 'n' }, { h: '', c: 'act' }], rows.map(function (c) {
+        return ['<b>' + esc(L(c.name)) + '</b>', '<span class="ltr">' + esc(c.phone) + '</span>', num(c.orders), money(c.spent), num(c.points), (c.bal > 0 ? '<b class="neg">' + money(c.bal) + '</b>' : money(0)), '<button class="btn ghost sm" data-act="view" data-id="' + c.id + '">' + t('view') + '</button> <button class="btn ghost sm" data-act="edit" data-id="' + c.id + '">' + ic('edit') + '</button>'];
       }), { empty: t('no_data') });
+    },
+    notes: function () {
+      return table([{ h: t('credit_person') }, { h: t('credit_amt'), c: 'n' }, { h: t('date') }, { h: t('status') }, { h: '', c: 'act' }], db.credits.slice().reverse().map(function (c) {
+        return ['<b>' + esc(c.name) + '</b>' + (c.note ? '<div class="sub">' + esc(c.note) + '</div>' : ''), money(c.amt), dts(c.ts), c.paid ? badge(t('credit_paid'), 'ok') : badge(t('credit_owe'), 'warn'), c.paid ? '' : '<button class="btn ghost sm" data-act="cpaid" data-id="' + c.id + '">' + ic('check') + t('credit_mark_paid') + '</button>'];
+      }), { empty: t('credit_none') });
     },
     bind: function (m) {
       var self = this; $('#q', m).addEventListener('input', debounce(function (e) { S.q = e.target.value; $('#res', m).innerHTML = self.list(); }, 120));
-      m.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act; if (a === 'new') partyForm('customers'); else if (a === 'edit') partyForm('customers', SM.find('customers', b.dataset.id)); else if (a === 'view') custView(SM.find('customers', b.dataset.id)); });
+      m.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
+        if (a === 'new') partyForm('customers'); else if (a === 'edit') partyForm('customers', SM.find('customers', b.dataset.id));
+        else if (a === 'view') custView(SM.find('customers', b.dataset.id));
+        else if (a === 'cnote') creditNoteForm();
+        else if (a === 'cpaid') { var cd = db.credits.filter(function (x) { return x.id === b.dataset.id; })[0]; if (cd) settleCredit(cd); }
+      });
     }
   };
+  function creditNoteForm() {
+    modal({ title: t('credit_add'), body: field(t('credit_person'), '<input id="cd_n" maxlength="60" data-autofocus>') + field(t('credit_amt'), '<input id="cd_a" type="number" min="0" step="0.01">') + field(t('note'), '<input id="cd_t" maxlength="80">') + '<div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('save'), cls: 'pri', fn: function () {
+      var n = $('#cd_n').value.trim(), a = SM.r2(readNum($('#cd_a')));
+      if (!n) { $('#ferr').textContent = t('err_name'); return; }
+      if (a <= 0) { $('#ferr').textContent = t('err_qty'); return; }
+      db.credits.push({ id: 'cd' + (++db.seq.cd), name: n, phone: '', amt: a, note: $('#cd_t').value.trim(), ts: Date.now(), paid: false, paidAt: null });
+      SM.save(); closeModal(); toast(t('credit_saved'), 'ok'); rerender();
+    } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+  }
+  function settleCredit(cd) {
+    var sh = SM.openShift();
+    if (!sh) { toast(t('need_shift'), 'warn'); openShiftForm(function () { rerender(); }); return; }
+    cd.paid = true; cd.paidAt = Date.now();
+    db.cashmoves.push({ id: SM.id('cm', 'cm'), ts: cd.paidAt, shift: sh.id, amount: SM.r2(cd.amt), reason: t('credit_mark_paid') + ': ' + cd.name });
+    SM.save(); toast(t('credit_paid_ok'), 'ok'); rerender();
+  }
+  function creditPayForm(c) {
+    modal({ title: t('receive_payment') + ' — ' + esc(L(c.name)), body: '<p class="msg">' + t('credit_balance') + ': <b>' + money(c.bal) + '</b></p>' + field(t('amount'), '<input id="cp_a" type="number" min="0" step="0.01" value="' + c.bal + '" data-autofocus>', '', t('credit_pay_hint')) + '<div class="formerr" id="ferr" role="alert"></div>', foot: [{ label: t('save'), cls: 'pri', fn: function () {
+      var sh = SM.openShift(); if (!sh) { closeModal(); toast(t('need_shift'), 'warn'); openShiftForm(function () { rerender(); }); return; }
+      var v = SM.r2(readNum($('#cp_a'))); if (v <= 0) { $('#ferr').textContent = t('err_qty'); return; }
+      if (v > c.bal + 0.001) { $('#ferr').textContent = t('err_qty'); return; }
+      c.bal = SM.r2(c.bal - v); c.ledger = c.ledger || []; c.ledger.push({ ts: Date.now(), type: 'pay', amt: -v, ref: '', shift: sh.id });
+      db.cashmoves.push({ id: SM.id('cm', 'cm'), ts: Date.now(), shift: sh.id, amount: v, reason: t('credit_row_pay') + ': ' + L(c.name) });
+      SM.save(); closeModal(); toast(t('credit_paid_ok'), 'ok'); rerender();
+    } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+  }
   function custView(c) {
     var ss = db.sales.filter(function (s) { return s.cust === c.id; }).reverse();
-    modal({ title: esc(L(c.name)), wide: true, body: '<div class="kvs"><div><span>' + t('phone') + '</span><b class="ltr">' + esc(c.phone) + '</b></div><div><span>' + t('orders') + '</span><b>' + num(c.orders) + '</b></div><div><span>' + t('total_spent') + '</span><b>' + money(c.spent) + '</b></div><div><span>' + t('points') + '</span><b>' + num(c.points) + '</b></div></div>' +
+    var lg = (c.ledger || []).slice().reverse();
+    var led = lg.length ? table([{ h: t('date') }, { h: t('note') }, { h: t('amount'), c: 'n' }], lg.slice(0, 20).map(function (x) {
+      return [dts(x.ts), (x.type === 'sale' ? t('credit_row_sale') : (x.type === 'return' ? t('credit_row_ret') : t('credit_row_pay'))) + (x.ref ? ' <span class="ltr sub">' + esc(x.ref) + '</span>' : ''), (x.amt > 0 ? '<b class="neg">' + money(x.amt) + '</b>' : '<b class="pos">' + money(-x.amt) + '</b>')];
+    })) : '';
+    modal({ title: esc(L(c.name)), wide: true, body: '<div class="kvs"><div><span>' + t('phone') + '</span><b class="ltr">' + esc(c.phone) + '</b></div><div><span>' + t('orders') + '</span><b>' + num(c.orders) + '</b></div><div><span>' + t('total_spent') + '</span><b>' + money(c.spent) + '</b></div><div><span>' + t('points') + '</span><b>' + num(c.points) + '</b></div><div><span>' + t('credit_bal') + '</span><b class="' + (c.bal > 0 ? 'neg' : '') + '">' + money(c.bal || 0) + '</b></div></div>' +
+      (led ? '<h3>' + t('credit_stmt') + '</h3>' + led : '') +
       table([{ h: t('invoice') }, { h: t('date') }, { h: t('total'), c: 'n' }, { h: '' }], ss.slice(0, 30).map(function (s) { return ['<b class="ltr">' + esc(s.no) + '</b>', dts(s.ts), money(s.total), '<button class="btn ghost sm" data-sid="' + s.id + '">' + t('view') + '</button>']; })),
-      foot: [{ label: t('close'), cls: 'ghost', fn: closeModal }], onOpen: function (el) { el.addEventListener('click', function (e) { var b = e.target.closest('[data-sid]'); if (b) { closeModal(); invoiceView(SM.find('sales', b.dataset.sid)); } }); } });
+      foot: (c.bal > 0 ? [{ label: t('receive_payment'), cls: 'pri', fn: function () { closeModal(); creditPayForm(c); } }] : []).concat([{ label: t('close'), cls: 'ghost', fn: closeModal }]), onOpen: function (el) { el.addEventListener('click', function (e) { var b = e.target.closest('[data-sid]'); if (b) { closeModal(); invoiceView(SM.find('sales', b.dataset.sid)); } }); } });
   }
 
   /* ================= SALES / INVOICES / RETURNS ================= */
   function soldReturnedQty(sale, pid) { var q = 0; db.returns.forEach(function (r) { if (r.sale === sale.id) r.lines.forEach(function (l) { if (l.pid === pid) q += l.qty; }); }); return SM.r3(q); }
+  function payStateBadge(s) {
+    var st = s.payStatus || ((s.pay && s.pay.credit) ? 'partial' : 'paid');
+    if (st === 'paid') return badge(t('pay_state_paid'), 'ok');
+    if (st === 'unpaid') return badge(t('pay_state_unpaid'), 'warn');
+    return badge(t('pay_state_partial', money(s.due || 0)), 'warn');
+  }
   function saleStatus(s) { var r = SM.saleReturned(s); if (r <= 0) return badge(t('st_done'), 'ok'); return r >= s.total - 0.005 ? badge(t('st_returned'), 'bad') : badge(t('st_part_ret'), 'warn'); }
   V.sales = {
     render: function () {
       S.tab = S.tab || 'inv'; S.q = S.q || ''; S.pm = S.pm || ''; S.from = S.from || ''; S.to = S.to || '';
       var tabs = '<div class="tabs" role="tablist">' + ['inv', 'ret'].map(function (k) { return '<button role="tab" class="tab' + (S.tab === k ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (S.tab === k) + '">' + t('tab_' + k) + '</button>'; }).join('') + '</div>';
-      var filters = S.tab === 'inv' ? '<div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_invoices')) + '" value="' + esc(S.q) + '" autocomplete="off"></div><select id="fpm" aria-label="' + esc(t('payment')) + '">' + opts([['', t('all_pay')], ['cash', t('pay_cash')], ['card', t('pay_card')], ['wallet', t('pay_wallet')]], S.pm) + '</select><label class="dl">' + t('from') + ' <input type="date" id="dfrom" value="' + S.from + '"></label><label class="dl">' + t('to') + ' <input type="date" id="dto" value="' + S.to + '"></label></div>' : '';
+      var filters = S.tab === 'inv' ? '<div class="filters"><div class="searchbox">' + ic('search') + '<input id="q" type="search" placeholder="' + esc(t('search_invoices')) + '" value="' + esc(S.q) + '" autocomplete="off"></div><select id="fpm" aria-label="' + esc(t('payment')) + '">' + opts([['', t('all_pay')], ['cash', t('pay_cash')], ['card', t('pay_card')], ['wallet', t('pay_wallet')], ['instapay', t('pay_instapay')], ['credit', t('pay_credit')]], S.pm) + '</select><label class="dl">' + t('from') + ' <input type="date" id="dfrom" value="' + S.from + '"></label><label class="dl">' + t('to') + ' <input type="date" id="dto" value="' + S.to + '"></label></div>' : '';
       return head('nav_sales', 'sales_sub', '<button class="btn ghost" data-act="exp">' + ic('download') + t('export_csv') + '</button>') + tabs + '<div class="card">' + filters + '<div id="res">' + (S.tab === 'inv' ? this.list() : this.rets()) + '</div></div>';
     },
     list: function () {
@@ -1224,7 +1278,7 @@
         var tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; rerender(); return; }
         var b = e.target.closest('[data-act]'); if (!b) return;
         if (b.dataset.act === 'view') invoiceView(SM.find('sales', b.dataset.id));
-        if (b.dataset.act === 'exp') { var rows = [['invoice', 'date', 'cashier', 'customer', 'items', 'subtotal', 'discount', 'vat', 'total', 'cash', 'card', 'wallet', 'returned']]; db.sales.forEach(function (s) { var c = s.cust && SM.find('customers', s.cust); rows.push([s.no, new Date(s.ts).toISOString(), L(s.cashier), c ? L(c.name) : '', s.lines.length, s.sub, s.cd, s.tax, s.total, s.pay.cash || 0, s.pay.card || 0, s.pay.wallet || 0, SM.saleReturned(s)]); }); SM.download('invoices.csv', SM.csv(rows)); }
+        if (b.dataset.act === 'exp') { var rows = [['invoice', 'date', 'cashier', 'customer', 'items', 'subtotal', 'discount', 'vat', 'total', 'cash', 'card', 'wallet', 'instapay', 'returned']]; db.sales.forEach(function (s) { var c = s.cust && SM.find('customers', s.cust); rows.push([s.no, new Date(s.ts).toISOString(), L(s.cashier), c ? L(c.name) : '', s.lines.length, s.sub, s.cd, s.tax, s.total, s.pay.cash || 0, s.pay.card || 0, s.pay.wallet || 0, s.pay.instapay || 0, SM.saleReturned(s)]); }); SM.download('invoices.csv', SM.csv(rows)); }
       });
       var q = $('#q', m); if (!q) return;
       q.addEventListener('input', debounce(function (e) { S.q = e.target.value; up(); }, 120));
@@ -1235,7 +1289,7 @@
   function invoiceView(s) {
     if (!s) return;
     var ret = SM.saleReturned(s);
-    var body = '<div class="kvs"><div><span>' + t('date') + '</span><b>' + dts(s.ts) + '</b></div><div><span>' + t('cashier') + '</span><b>' + esc(L(s.cashier)) + '</b></div><div><span>' + t('customer') + '</span><b>' + custName(s.cust) + '</b></div><div><span>' + t('status') + '</span><b>' + saleStatus(s) + '</b></div></div>' +
+    var body = '<div class="kvs"><div><span>' + t('date') + '</span><b>' + dts(s.ts) + '</b></div><div><span>' + t('cashier') + '</span><b>' + esc(L(s.cashier)) + '</b></div><div><span>' + t('customer') + '</span><b>' + custName(s.cust) + '</b></div><div><span>' + t('status') + '</span><b>' + saleStatus(s) + '</b></div><div><span>' + t('inv_paystate') + '</span><b>' + payStateBadge(s) + '</b></div><div><span>' + t('pay_methods') + '</span><b>' + (Object.keys(s.pay || {}).filter(function (k) { return s.pay[k]; }).map(function (k) { return payLabel(k) + ' ' + money(s.pay[k]) + (k === 'wallet' && s.walletTo ? ' ← ' + s.walletTo : ''); }).join(' · ') || '-') + '</b></div></div>' +
       table([{ h: t('item') }, { h: t('qty'), c: 'n' }, { h: t('price'), c: 'n' }, { h: t('disc'), c: 'n' }, { h: t('amount'), c: 'n' }, { h: t('returned'), c: 'n' }], s.lines.map(function (l) { return [saleLineName(l) + '<div class="sub cd">' + esc(l.code) + '</div>', qtyF(l.qty, l.unit), money(l.price), l.disc ? num(l.disc) + '%' : '-', money(l.net), qtyS(soldReturnedQty(s, l.pid))]; })) +
       '<div class="invtot"><div><span>' + t('subtotal') + '</span><b>' + money(s.sub) + '</b></div>' + (s.cd ? '<div><span>' + t('discount') + '</span><b>-' + money(s.cd) + '</b></div>' : '') + '<div><span>' + t('vat_incl', num(db.settings.vat) + '%') + '</span><b>' + money(s.tax) + '</b></div><div class="big"><span>' + t('total') + '</span><b>' + money(s.total) + '</b></div>' +
       Object.keys(s.pay).filter(function (k) { return s.pay[k]; }).map(function (k) { return '<div><span>' + payLabel(k) + '</span><b>' + money(s.pay[k]) + '</b></div>'; }).join('') + (s.change ? '<div><span>' + t('change') + '</span><b>' + money(s.change) + '</b></div>' : '') + (ret ? '<div class="neg"><span>' + t('returned') + '</span><b>' + money(ret) + '</b></div>' : '') + '</div>' + printButtons(s.id);
@@ -1261,7 +1315,7 @@
       var method = $('#rt_m').value; if (method === 'cash' && !sh) { $('#ferr').textContent = t('err_need_shift'); return; }
       var r = { id: SM.id('r', 'ret'), no: 'RET-' + String(db.seq.ret).padStart(3, '0'), ts: Date.now(), sale: s.id, shift: sh ? sh.id : null, method: method, reason: $('#rt_why').value, refund: tot, lines: [] };
       q.forEach(function (v, i) { if (v > 0) { var l = ls[i].l; r.lines.push({ pid: l.pid, code: l.code, name: l.name, unit: l.unit, qty: v, amt: SM.r2(l.amt * v / l.qty), tax: SM.r2(l.tax * v / l.qty), cost: l.cost }); if ($('#rt_restock').checked) SM.move(l.pid, 'floor', v, 'return', r.no, s.no); } });
-      db.returns.push(r); if (s.cust) { var c = SM.find('customers', s.cust); if (c) { c.spent = SM.r2(Math.max(0, c.spent - tot)); var pt = Math.min(c.points, Math.floor(tot / 10)); c.points -= pt; } }
+      db.returns.push(r); if (s.cust) { var c = SM.find('customers', s.cust); if (c) { c.spent = SM.r2(Math.max(0, c.spent - tot)); var pt = Math.min(c.points, Math.floor(tot / 10)); c.points -= pt; if (method === 'credit') { c.bal = SM.r2(Math.max(0, (c.bal || 0) - tot)); (c.ledger = c.ledger || []).push({ ts: r.ts, type: 'return', amt: -tot, ref: r.no, shift: sh ? sh.id : null }); } } }
       SM.save(); closeModal(); toast(t('return_done', r.no), 'ok'); rerender(); setTimeout(function () { pfOpen(r.no, returnDocBuilder(r), { start: db.settings.fmt }); }, 50);
     }
   }
@@ -1289,7 +1343,7 @@
       }), { empty: t('no_data'), cls: 'tfx' }) + '</div>';
     },
     recon: function (sh, tt) {
-      return '<table class="recon"><tbody><tr><td>' + t('opening_cash') + '</td><td>' + money(sh.opening) + '</td></tr><tr><td>' + t('cash_sales') + '</td><td>' + money(tt.cash) + '</td></tr><tr><td>' + t('cash_refunds') + '</td><td>-' + money(tt.refCash) + '</td></tr><tr><td>' + t('cash_in') + '</td><td>' + money(tt.cin) + '</td></tr><tr><td>' + t('cash_out') + '</td><td>-' + money(tt.cout) + '</td></tr><tr class="big"><td>' + t('expected_cash') + '</td><td>' + money(tt.expected) + '</td></tr><tr class="sep"><td>' + t('card_sales') + '</td><td>' + money(tt.card) + '</td></tr><tr><td>' + t('wallet_sales') + '</td><td>' + money(tt.wallet) + '</td></tr></tbody></table>';
+      return '<table class="recon"><tbody><tr><td>' + t('opening_cash') + '</td><td>' + money(sh.opening) + '</td></tr><tr><td>' + t('cash_sales') + '</td><td>' + money(tt.cash) + '</td></tr><tr><td>' + t('cash_refunds') + '</td><td>-' + money(tt.refCash) + '</td></tr><tr><td>' + t('cash_in') + '</td><td>' + money(tt.cin) + '</td></tr><tr><td>' + t('cash_out') + '</td><td>-' + money(tt.cout) + '</td></tr><tr class="big"><td>' + t('expected_cash') + '</td><td>' + money(tt.expected) + '</td></tr><tr class="sep"><td>' + t('card_sales') + '</td><td>' + money(tt.card) + '</td></tr><tr><td>' + t('wallet_sales') + '</td><td>' + money(tt.wallet) + '</td></tr>' + Object.keys(tt.walletBy || {}).map(function (k) { return '<tr class="walby"><td>&nbsp;&nbsp;' + t('wallet_to') + ' <span class="ltr">' + esc(k) + '</span></td><td>' + money(tt.walletBy[k]) + '</td></tr>'; }).join('') + '<tr><td>' + t('instapay_sales') + '</td><td>' + money(tt.instapay || 0) + '</td></tr><tr><td>' + t('credit_sales') + '</td><td>' + money(tt.credit || 0) + '</td></tr></tbody></table>';
     },
     bind: function (m) {
       m.addEventListener('click', function (e) {
@@ -1335,7 +1389,7 @@
       var sh = SM.openShift();
       return head('nav_dash', 'dash_sub', '<a class="btn pri" href="#/pos">' + ic('pos') + t('open_pos') + '</a>') +
         '<div class="kpis">' + kpi(t('sales_today'), money(today.revenue), t('vs_yesterday', (delta >= 0 ? '+' : '') + num(delta) + '%')) + kpi(t('orders_today'), num(today.orders), t('avg_basket') + ': ' + money(today.orders ? today.revenue / today.orders : 0)) + kpi(t('profit_today'), money(today.profit), t('margin') + ': ' + SM.pct(today.revenue ? today.profit / today.revenue * 100 : 0)) + kpi(t('low_stock_items'), num(low.length), t('stock_value_cost') + ': ' + money(val), low.length ? 'warn' : '') + '</div>' +
-        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('last_14') + '</h3></div>' + barChart(wk.byDay, 14) + '</div><div class="card"><div class="cardhead"><h3>' + t('shift_now') + '</h3></div>' + (sh ? '<p>' + badge(t('shift_open'), 'ok') + ' ' + esc(L(sh.cashier)) + ' · ' + esc(SM.timeF(sh.openedAt)) + '</p><p>' + t('expected_cash') + ': <b>' + money(SM.shiftTotals(sh).expected) + '</b></p><a class="btn ghost sm" href="#/shifts">' + t('nav_shifts') + '</a>' : '<p>' + badge(t('shift_closed_chip'), 'warn') + '</p><a class="btn pri sm" href="#/shifts">' + t('open_shift') + '</a>') + '</div></div>' +
+        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('last_14') + '</h3></div>' + barChart(wk.byDay, 14) + '</div><div class="card"><div class="cardhead"><h3>' + t('shift_now') + '</h3></div>' + (sh ? '<p>' + badge(t('shift_open'), 'ok') + ' ' + esc(L(sh.cashier)) + ' · ' + esc(SM.timeF(sh.openedAt)) + '</p><p>' + t('expected_cash') + ': <b>' + money(SM.shiftTotals(sh).expected) + '</b></p><p>' + t('credit_sales') + ': <b>' + money(SM.shiftTotals(sh).credit || 0) + '</b></p><a class="btn ghost sm" href="#/shifts">' + t('nav_shifts') + '</a>' : '<p>' + badge(t('shift_closed_chip'), 'warn') + '</p><a class="btn pri sm" href="#/shifts">' + t('open_shift') + '</a>') + '</div></div>' +
         '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('low_stock') + '</h3><a href="#/inventory" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('loc_floor'), c: 'n' }, { h: t('loc_room'), c: 'n' }, { h: t('status') }], low.slice(0, 7).map(function (p) { return [pname(p), '<b class="' + (SM.stock(p.id, 'floor') <= SM.thr(p, 'floor') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'floor')) + '</b>', '<b class="' + (SM.stock(p.id, 'room') <= SM.thr(p, 'room') ? 'neg' : '') + '">' + qtyS(SM.stock(p.id, 'room')) + '</b>', stockBadge(p)]; }), { empty: t('all_good') }) + '</div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('top_products') + ' <small>(' + t('last_14') + ')</small></h3></div>' + table([{ h: t('product') }, { h: t('qty'), c: 'n' }, { h: t('revenue'), c: 'n' }], top.map(function (x) { var p = SM.prod(x[0]); return [p ? pname(p) : '-', qtyS(x[1].qty), money(x[1].rev)]; })) + '</div></div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('exp_card') + '</h3><a href="#/expiry" class="lnk">' + t('view_all') + '</a></div>' + table([{ h: t('product') }, { h: t('exp_date') }, { h: t('days_left'), c: 'n' }, { h: t('status') }], expList().filter(function (x) { return x.d <= 30; }).slice(0, 6).map(function (x) { return [pname(x.p), '<span class="cd">' + esc(x.p.exp) + '</span>', '<b class="' + (x.d < 0 ? 'neg' : '') + '" dir="ltr">' + num(x.d) + '</b>', expBadge(x.d)]; }), { empty: t('exp_none') }) + '</div>' +
@@ -1361,7 +1415,7 @@
       var d = this.data(), a = d.a, days = Math.max(1, Math.min(30, Math.round((d.r[1] - d.r[0]) / 86400e3)));
       var keys = Object.keys(a.byDay).sort().reverse();
       return '<div class="kpis">' + kpi(t('revenue'), money(a.revenue), t('net_of_returns')) + kpi(t('orders'), num(a.orders), t('avg_basket') + ': ' + money(a.orders ? a.revenue / a.orders : 0)) + kpi(t('items_sold'), qtyS(a.items)) + kpi(t('refunds'), money(a.refunds), t('discounts') + ': ' + money(a.disc)) + '</div>' +
-        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('sales_by_day') + '</h3></div>' + barChart(a.byDay, Math.min(30, Math.max(7, days))) + '</div><div class="card"><div class="cardhead"><h3>' + t('by_payment') + '</h3></div>' + table([{ h: t('payment') }, { h: t('amount'), c: 'n' }, { h: '%', c: 'n' }], ['cash', 'card', 'wallet'].map(function (k) { var v = a.pay[k] || 0; return [payLabel(k), money(v), SM.pct(a.revenue ? v / a.revenue * 100 : 0)]; })) + '</div></div>' +
+        '<div class="two"><div class="card"><div class="cardhead"><h3>' + t('sales_by_day') + '</h3></div>' + barChart(a.byDay, Math.min(30, Math.max(7, days))) + '</div><div class="card"><div class="cardhead"><h3>' + t('by_payment') + '</h3></div>' + table([{ h: t('payment') }, { h: t('amount'), c: 'n' }, { h: '%', c: 'n' }], ['cash', 'card', 'wallet', 'instapay'].map(function (k) { var v = a.pay[k] || 0; return [payLabel(k), money(v), SM.pct(a.revenue ? v / a.revenue * 100 : 0)]; })) + '</div></div>' +
         '<div class="card"><div class="cardhead"><h3>' + t('daily_table') + '</h3></div>' + table([{ h: t('date') }, { h: t('revenue'), c: 'n' }, { h: t('cogs'), c: 'n' }, { h: t('profit'), c: 'n' }], keys.map(function (k) { return [esc(SM.dayLabel(k)), money(a.byDay[k]), money(a.byDayCost[k] || 0), '<b class="' + ((a.byDayProfit[k] || 0) < 0 ? 'neg' : 'pos') + '">' + money(a.byDayProfit[k] || 0) + '</b>']; })) + '</div>';
     },
     prodRows: function () { var a = this.data().a; return Object.keys(a.byProd).map(function (k) { return [SM.prod(k), a.byProd[k]]; }).filter(function (x) { return x[0]; }).sort(function (x, y) { return y[1].rev - x[1].rev; }); },
@@ -1682,34 +1736,53 @@
     var c = cartCalc(), total = c.total, quick = [], seen = {};
     [50, 100, 200, 500].forEach(function (n) { var v = Math.ceil(total / n) * n; if (v >= total && !seen[v]) { seen[v] = 1; quick.push(v); } });
     var body = '<div class="paytotal"><span>' + t('amount_due') + '</span><b>' + money(total) + '</b></div><div class="payrows">' +
-      ['cash', 'card', 'wallet'].map(function (k) { return '<label class="payrow"><span>' + ic(k) + payLabel(k) + '</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pm="' + k + '" ' + (k === 'cash' ? 'data-autofocus' : '') + ' placeholder="0"></label>'; }).join('') + '</div>' +
-      '<div class="quick"><button type="button" class="btn ghost sm" data-ex="cash">' + t('exact_cash') + '</button><button type="button" class="btn ghost sm" data-ex="card">' + t('exact_card') + '</button><button type="button" class="btn ghost sm" data-ex="wallet">' + t('exact_wallet') + '</button>' + quick.map(function (v) { return '<button type="button" class="btn ghost sm" data-qc="' + v + '">' + money(v) + '</button>'; }).join('') + '</div>' +
-      '<div class="paysum" id="paysum"></div><div class="formerr" id="ferr" role="alert"></div>';
+      ['cash', 'card', 'wallet', 'instapay'].concat(cart.cust ? ['credit'] : []).map(function (k) { return '<label class="payrow"><span>' + ic(k) + payLabel(k) + '</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pm="' + k + '" ' + (k === 'cash' ? 'data-autofocus' : '') + ' placeholder="0"></label>'; }).join('') + '</div>' + (cart.cust ? '' : '<p class="hint">' + t('credit_hint') + '</p>') +
+      '<div class="quick"><button type="button" class="btn ghost sm" data-ex="cash">' + t('exact_cash') + '</button><button type="button" class="btn ghost sm" data-ex="card">' + t('exact_card') + '</button><button type="button" class="btn ghost sm" data-ex="wallet">' + t('exact_wallet') + '</button><button type="button" class="btn ghost sm" data-ex="instapay">' + t('exact_instapay') + '</button>' + quick.map(function (v) { return '<button type="button" class="btn ghost sm" data-qc="' + v + '">' + money(v) + '</button>'; }).join('') + '</div>' +
+      '<label class="payrow walrow" id="walrow" style="display:none"><span>' + ic('wallet') + t('wallet_to') + '</span><input type="tel" inputmode="numeric" dir="ltr" id="walnum" maxlength="11" placeholder="01XXXXXXXXX" autocomplete="off"></label><div class="paysum" id="paysum"></div><div class="paystate" id="paystate"></div><div class="formerr" id="ferr" role="alert"></div>';
     modal({ title: t('payment'), body: body, cls: 'paymodal', foot: [{ label: t('complete_sale') + ' <kbd>Enter</kbd>', cls: 'pri', id: 'payGo', fn: finish }, { label: t('cancel'), cls: 'ghost', fn: closeModal }], onOpen: function (el) {
       var vals = function () { var o = {}; $$('[data-pm]', el).forEach(function (i) { o[i.dataset.pm] = Math.max(0, readNum(i)); }); return o; };
       var upd = function () {
-        var v = vals(), nc = v.card + v.wallet, paid = v.cash + nc, need = SM.r2(total - nc), box = $('#paysum', el), go = $('#payGo', el), ok = true, msg;
+        var ci = $('[data-pm="credit"]', el);
+        if (ci && cart.cust && !el._cman) { var pre = vals(); ci.value = String(SM.r2(Math.max(0, total - (pre.cash + pre.card + pre.wallet + (pre.instapay || 0))))); }
+        var v = vals(), nc = v.card + v.wallet + (v.instapay || 0) + (v.credit || 0), paid = v.cash + nc, need = SM.r2(total - nc), box = $('#paysum', el), go = $('#payGo', el), ok = true, msg;
         if (nc > total + 0.001) { ok = false; msg = '<span class="neg">' + t('noncash_over') + '</span>'; } else if (v.cash + 0.001 < need) { ok = false; msg = t('remaining') + ': <b class="neg">' + money(SM.r2(need - v.cash)) + '</b>'; } else { msg = t('change') + ': <b class="pos big">' + money(SM.r2(v.cash - need)) + '</b>'; }
-        box.innerHTML = msg; go.disabled = !ok; el._v = v;
+        var wr = $('#walrow', el), wn = $('#walnum', el), wOk = true; if (wr) { wr.style.display = v.wallet > 0 ? '' : 'none'; var wd = String(wn.value || '').replace(/\D/g, ''); if (v.wallet > 0 && !/^01[0-9]{9}$/.test(wd)) { wOk = false; if (ok) msg = '<span class="neg">' + t('wallet_to_need') + '</span>'; } el._wn = wd; }
+        box.innerHTML = msg; go.disabled = !(ok && wOk); el._v = v;
+        var sb = $('#paystate', el);
+        if (sb) {
+          var nonCredit = SM.r2(v.cash + v.card + v.wallet + (v.instapay || 0)), cr = SM.r2(v.credit || 0), rest = SM.r2(total - nonCredit - cr);
+          var cls = rest <= 0.005 ? (cr > 0 ? 'warn' : 'ok') : 'bad';
+          var head = rest > 0.005 ? t('pay_state_unpaid') : (cr > 0 ? (nonCredit > 0 ? t('pay_state_partial', money(cr)) : t('pay_state_credit', money(cr))) : t('pay_state_paid'));
+          var mth = [];
+          if (v.cash > 0) mth.push(t('pay_cash') + ' ' + money(v.cash));
+          if (v.card > 0) mth.push(t('pay_card') + ' ' + money(v.card));
+          if (v.wallet > 0) mth.push(t('pay_wallet') + ' ' + money(v.wallet) + (el._wn ? ' ← ' + el._wn : ''));
+          if (v.instapay > 0) mth.push(t('pay_instapay') + ' ' + money(v.instapay));
+          if (cr > 0) mth.push(t('pay_credit') + ' ' + money(cr));
+          sb.className = 'paystate ' + cls;
+          sb.innerHTML = '<b>' + head + '</b>' + (mth.length ? '<span class="pm">' + t('pay_methods') + ': ' + mth.join(' · ') + '</span>' : '') + (cr > 0 && cart.cust ? '<span class="pm">' + t('due_on_cust', custName(cart.cust)) + '</span>' : '');
+        }
       };
-      el.addEventListener('input', upd); upd();
+      el.addEventListener('input', function (e) { if (e.target && e.target.dataset && e.target.dataset.pm === 'credit') el._cman = true; upd(); }); upd();
       el.addEventListener('click', function (e) {
         var ex = e.target.closest('[data-ex]'), qc = e.target.closest('[data-qc]');
-        if (ex) { var v = vals(), other = (v.cash + v.card + v.wallet) - (v[ex.dataset.ex] || 0); $('[data-pm="' + ex.dataset.ex + '"]', el).value = Math.max(0, SM.r2(total - other)); upd(); }
+        if (ex) { var v = vals(), other = (v.cash + v.card + v.wallet + (v.instapay || 0)) - (v[ex.dataset.ex] || 0); $('[data-pm="' + ex.dataset.ex + '"]', el).value = Math.max(0, SM.r2(total - other)); upd(); }
         if (qc) { $('[data-pm="cash"]', el).value = qc.dataset.qc; upd(); }
       });
       $('[data-pm="cash"]', el).addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.target.value) { e.target.value = total; upd(); } });
     } });
     function finish() {
-      var el = curModal.el, v = el._v, nc = v.card + v.wallet, need = SM.r2(total - nc); if (nc > total + 0.001 || v.cash + 0.001 < need) return;
+      var el = curModal.el, v = el._v, nc = v.card + v.wallet + (v.instapay || 0) + (v.credit || 0), need = SM.r2(total - nc); if (nc > total + 0.001 || v.cash + 0.001 < need) return; if (v.wallet > 0 && !/^01[0-9]{9}$/.test(el._wn || '')) return;
       /* stock check at completion: anything still short and not acknowledged stops here */
       var short = cart.lines.filter(function (l) { return !l.ack && l.qty > availAt(SM.prod(l.pid)); });
       if (short.length) { closeModal(); modal({ title: t('stock_warn_title'), cls: 'warnmodal', body: '<p class="msg">' + t('short_lines') + '</p><ul>' + short.map(function (l) { var p = SM.prod(l.pid); return '<li>' + pname(p) + ': ' + qtyS(l.qty) + ' / ' + qtyS(availAt(p)) + '</li>'; }).join('') + '</ul>', foot: [{ label: t('cancel'), cls: 'ghost pri', id: 'swCancel', fn: closeModal }, { label: t('sell_anyway'), cls: 'danger-o', fn: function () { short.forEach(function (l) { l.ack = true; }); closeModal(); payForm(); } }] }); var cb = $('#swCancel'); if (cb) { cb.setAttribute('data-primary', ''); cb.focus(); } return; }
       var sh = SM.openShift(), sale = SM.buildSale(db, cart); sale.id = 'inv' + (db.seq.sale + 1); sale.no = 'INV-' + (++db.seq.sale); sale.ts = Date.now(); sale.shift = sh.id; sale.cashier = sh.cashier; sale.cust = cart.cust;
-      sale.pay = {}; if (v.cash > 0) sale.pay.cash = SM.r2(v.cash); if (v.card > 0) sale.pay.card = SM.r2(v.card); if (v.wallet > 0) sale.pay.wallet = SM.r2(v.wallet);
+      sale.pay = {}; if (v.cash > 0) sale.pay.cash = SM.r2(v.cash); if (v.card > 0) sale.pay.card = SM.r2(v.card); if (v.wallet > 0) { sale.pay.wallet = SM.r2(v.wallet); sale.walletTo = el._wn; } if (v.instapay > 0) sale.pay.instapay = SM.r2(v.instapay); if (v.credit > 0 && cart.cust) sale.pay.credit = SM.r2(v.credit);
       sale.change = SM.r2(Math.max(0, v.cash - need)); sale.paid = SM.r2(v.cash + nc); sale.status = 'done'; sale.pts = 0;
+      var crAmt = SM.r2(sale.pay.credit || 0), cashPart = SM.r2(sale.paid - crAmt);
+      sale.payStatus = crAmt <= 0.005 ? 'paid' : (cashPart > 0.005 ? 'partial' : 'unpaid'); sale.due = crAmt;
       sale.lines.forEach(function (l) { SM.move(l.pid, db.settings.posLoc, -l.qty, 'sale', sale.no, l.ack ? 'oversold' : ''); });
-      if (cart.cust) { var cu = SM.find('customers', cart.cust); if (cu) { sale.pts = Math.floor(sale.total / 10); cu.points += sale.pts; cu.spent = SM.r2(cu.spent + sale.total); cu.orders++; } }
+      if (cart.cust) { var cu = SM.find('customers', cart.cust); if (cu) { sale.pts = Math.floor(sale.total / 10); cu.points += sale.pts; cu.spent = SM.r2(cu.spent + sale.total); cu.orders++; if (sale.pay.credit > 0) { cu.bal = SM.r2((cu.bal || 0) + sale.pay.credit); cu.ledger = cu.ledger || []; cu.ledger.push({ ts: sale.ts, type: 'sale', amt: sale.pay.credit, ref: sale.no, shift: sh.id }); } } }
       db.sales.push(sale); SM.save(); cart = { lines: [], disc: { type: 'pct', v: 0 }, cust: null, sel: -1 }; setMsg('', ''); beep(true);
       closeModal(); doneModal(sale); drawCart();
     }

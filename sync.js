@@ -142,6 +142,8 @@
     try { c = JSON.parse(localStorage.getItem(LS_CFG) || 'null'); } catch (e) {}
     return c && typeof c === 'object' ? c : { url: '', token: '', enabled: false };
   }
+  SS.defaultUrl = 'https://script.google.com/macros/s/AKfycbzzrpYPi7JXR3JNeCf8GB8RjH82SNYVPC2pHxUmoTLhB-id_bL3rjU-hIAf0MbnUGIdfQ/exec';
+
   SS.setConfig = function (c) {
     cfg = { url: String(c.url || '').trim(), token: String(c.token || '').trim(), enabled: !!c.enabled };
     try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (e) {}

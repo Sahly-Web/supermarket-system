@@ -363,3 +363,11 @@ body[data-view=pos] main{padding:12px 14px 20px}
 
 .deadpick{display:inline-flex;gap:6px;margin-inline-start:auto}
 .deadpick .chip{font-size:12px;padding:4px 10px}
+@media(min-width:701px){
+.tbl.tfx{table-layout:fixed}
+.tbl.tfx th:nth-child(1){width:46px}
+.tbl.tfx th:nth-child(2){width:100px}
+.tbl.tfx th:nth-child(3),.tbl.tfx th:nth-child(4){width:106px}
+.tbl.tfx th:nth-child(5),.tbl.tfx th:nth-child(6){width:120px}
+.tbl.tfx th:nth-child(8){width:94px}
+}

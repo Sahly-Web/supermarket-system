@@ -377,3 +377,4 @@ body[data-view=pos] main{padding:12px 14px 20px}
 .paystate.warn{background:var(--warn-bg);border-color:#f1d9a6}
 .paystate.bad{background:var(--danger-bg);border-color:#f3b4b4}
 .paystate .pm{font-size:13px;color:var(--ink2)}
+.tiersel{font:inherit;font-size:13px;font-weight:700;border:1.5px solid var(--hair);border-radius:10px;padding:6px 8px;background:#fff;color:var(--ink);max-width:120px}.tiersel.on{background:var(--ice2);border-color:var(--blue);color:var(--navy)}

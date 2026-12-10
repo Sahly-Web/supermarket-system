@@ -134,7 +134,7 @@
          already holds everything unsent, so boot only fills in hashes for keys
          it has never seen. Diff-queueing on boot was re-pushing a handful of
          records on every page load. */
-      if (meta.baselined) primeHashes(W.SM.db()); else queueDiff(W.SM.db(), true);
+      if (meta.baselined) { primeHashes(W.SM.db()); if (cfg.enabled) SS.flush(); } else queueDiff(W.SM.db(), true);
       emit();
       return true;
     }).catch(function (e) { meta.lastError = 'idb boot: ' + (e && e.message); emit(); return false; });
@@ -191,10 +191,11 @@
     });
     if (!changed.length) { emit(); return; }
     meta.pending += changed.length;
-    changed.forEach(function (r) { idbPut('outbox', r).catch(function () {}); });
+    var writes = changed.map(function (r) { return idbPut('outbox', r).catch(function () {}); });
     idbPut('kv', { hashes: hashes, lastPull: meta.lastPull, baselined: !!meta.baselined }, 'meta').catch(function () {});
     emit();
-    if (cfg && cfg.enabled) SS.flush();
+    /* flush only after the outbox writes land, otherwise the read can race them */
+    Promise.all(writes).then(function () { if (cfg && cfg.enabled) SS.flush(); });
   }
 
   /* ---------- push ---------- */

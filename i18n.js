@@ -1984,5 +1984,89 @@ SM.D = {
 "low_alert2": [
 "فيه {0} صنف ناقص على الرف و{1} صنف ناقص في المخزن",
 "{0} items short on the shelf and {1} short in the store room"
+],
+"sync_ok": [
+"متزامن",
+"Synced"
+],
+"sync_pending": [
+"بيزامن…",
+"Syncing…"
+],
+"sync_offline": [
+"بيحفظ محلياً",
+"Saved locally"
+],
+"sync_error": [
+"المزامنة متأخرة",
+"Sync behind"
+],
+"sync_last": [
+"آخر مزامنة {0}",
+"Last sync {0}"
+],
+"on_order": [
+"في الطريق",
+"On order"
+],
+"covered_by_order": [
+"اتغطى بأمر شراء",
+"Covered by a PO"
+],
+"days_word": [
+"يوم",
+"days"
+],
+"dead_stock_hint_n": [
+"موجودة في المخزن ومفيش عليها بيع آخر {0} يوم — فلوس واقفة.",
+"In stock with no sales in the last {0} days — money sitting still."
+],
+"sync_settings": [
+"المزامنة مع جوجل شيت",
+"Sync with Google Sheet"
+],
+"sync_url": [
+"رابط الـ Web App",
+"Web App URL"
+],
+"sync_hint": [
+"من Apps Script: Deploy ← New deployment ← Web app، والوصول «Anyone»، وبعدها الصق الرابط هنا.",
+"From Apps Script: Deploy → New deployment → Web app, access \"Anyone\", then paste the URL here."
+],
+"sync_token": [
+"التوكن",
+"Token"
+],
+"sync_token_hint": [
+"نفس التوكن اللي جوه كود Apps Script. من غيره محدش يقدر يكتب في الشيت.",
+"Same token as inside the Apps Script code. Without it nobody can write to the Sheet."
+],
+"sync_on": [
+"المزامنة شغالة",
+"Sync is on"
+],
+"sync_off": [
+"المزامنة مقفولة",
+"Sync is off"
+],
+"sync_save": [
+"شغّل المزامنة",
+"Turn on sync"
+],
+"sync_disable": [
+"اقفل المزامنة",
+"Turn off sync"
+],
+"sync_saved": [
+"اتظبطت، وجاري أول مزامنة",
+"Saved, first sync is running"
+],
+"sync_bad_url": [
+"الرابط مش شكله صح — لازم يبدأ بـ https://script.google.com/macros/s/ وينتهي بـ /exec",
+"That URL does not look right — it must start with https://script.google.com/macros/s/ and end with /exec"
+],
+"sync_bad_token": [
+"اكتب التوكن كامل",
+"Enter the full token"
 ]
 };

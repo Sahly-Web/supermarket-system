@@ -596,6 +596,125 @@
     return html.replace('<div class="tiles">', strip + '<div class="tiles">');
   };
 
+  /* ================= delivery group: 104 list, 105 zones, 106 status, 107 courier commission ================= */
+  (function () {
+    window.__SMX_ERR = window.__SMX_ERR || [];
+    window.addEventListener('error', function (e) { window.__SMX_ERR.push(String((e && e.message) || 'error')); });
+    window.addEventListener('unhandledrejection', function (e) { window.__SMX_ERR.push('promise:' + String((e && e.reason && e.reason.message) || e.reason || '')); });
+  })();
+  function todayStart() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(); }
+  function dList() { var d = DB(); d.deliveries = d.deliveries || []; return d.deliveries; }
+  function dZones() {
+    var s = DB().settings; if (!s.deliveryZones || !s.deliveryZones.length) s.deliveryZones = [{ id: 'z1', name: A('وسط البلد', 'Town centre'), fee: 10 }, { id: 'z2', name: A('الدقي', 'Dokki'), fee: 15 }, { id: 'z3', name: A('الهرم', 'Haram'), fee: 20 }];
+    return s.deliveryZones;
+  }
+  function commPct() { var s = DB().settings; if (!(s.deliveryComm > 0)) s.deliveryComm = 5; return s.deliveryComm; }
+  var DST = { new: [A('جديد', 'New'), 'warn'], onway: [A('في الطريق', 'On the way'), 'warn'], done: [A('تم التسليم', 'Delivered'), 'ok'], back: [A('مرتجع', 'Returned'), 'bad'] };
+  function dStat(st) { var x = DST[st] || DST.new; return badge(x[0], x[1]); }
+  function todayDeliveries() { var t0 = todayStart(); return dList().filter(function (x) { return x.ts >= t0; }); }
+  function deliveryCard() {
+    var rows = todayDeliveries().slice().sort(function (a, b) { return b.ts - a.ts; });
+    var fees = rows.reduce(function (a, x) { return a + (x.fee || 0); }, 0);
+    var done = rows.filter(function (x) { return x.status === 'done'; }).length;
+    var back = rows.filter(function (x) { return x.status === 'back'; }).length;
+    var zs = dZones();
+    return '<div class="card"><div class="cardhead"><h3>' + A('توصيلات النهاردة', "Today's deliveries") + '</h3>' + badge(num(rows.length) + ' ' + A('طلب', 'orders'), rows.length ? 'ok' : '') + '</div>' +
+      '<p class="hint">' + A('سجل التوصيلات، تابع حالتها، واعرف كل مندوب عمل كام في اليوم.', 'Log deliveries, track their status, and see what each courier did today.') + '</p>' +
+      '<div class="kpis">' + kpi(A('عدد التوصيلات', 'Deliveries'), num(rows.length)) + kpi(A('رسوم التوصيل', 'Delivery fees'), money(fees), '') + kpi(A('اتسلّمت', 'Delivered'), num(done), '', 'ok') + kpi(A('مرتجعة', 'Returned'), num(back), '', back ? 'bad' : '') + '</div>' +
+      '<div class="inrow">' +
+      '<label class="fld"><span>' + A('العميل', 'Customer') + '</span><input id="dl_cust" type="text" placeholder="' + esc(A('اسم العميل', 'name')) + '"></label>' +
+      '<label class="fld"><span>' + A('التليفون', 'Phone') + '</span><input id="dl_phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"></label>' +
+      '<label class="fld"><span>' + A('العنوان', 'Address') + '</span><input id="dl_addr" type="text" placeholder="' + esc(A('الشارع والعمارة', 'street, building')) + '"></label>' +
+      '<label class="fld"><span>' + A('المنطقة', 'Zone') + '</span><select id="dl_zone">' + zs.map(function (z) { return '<option value="' + z.id + '">' + esc(L(z.name)) + ' — ' + money(z.fee) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + A('المندوب', 'Courier') + '</span><input id="dl_courier" type="text" placeholder="' + esc(A('اسم المندوب', 'courier name')) + '"></label>' +
+      '<label class="fld"><span>' + A('إجمالي الطلب', 'Order total') + '</span><input id="dl_total" type="number" min="0" step="0.5" placeholder="0"></label>' +
+      '<button class="btn pri" data-x3="dladd">' + ic('plus') + A('أضف توصيل', 'Add delivery') + '</button></div>' +
+      table([{ h: A('الطلب', 'Order') }, { h: A('العميل', 'Customer') }, { h: A('المنطقة', 'Zone') }, { h: A('الرسوم', 'Fee'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('المندوب', 'Courier') }, { h: A('الحالة', 'Status') }, { h: '', c: 'act' }],
+        rows.slice(0, 40).map(function (x) {
+          return ['<b dir="ltr">' + esc(x.no) + '</b><div class="sub">' + esc(SM.dtT ? SM.dtT(x.ts) : '') + '</div>',
+            esc(x.cust) + (x.phone ? '<div class="sub" dir="ltr">' + esc(x.phone) + '</div>' : ''),
+            esc(x.zoneName || '-'), money(x.fee || 0), money(x.total || 0), esc(x.courier || '-'), dStat(x.status),
+            (x.status === 'done' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="done">' + A('تم', 'Done') + '</button>') +
+            (x.status === 'back' ? '' : '<button class="btn ghost sm" data-x3="dlst" data-id="' + x.id + '" data-st="back">' + A('مرتجع', 'Return') + '</button>')];
+        }), { empty: A('مفيش توصيلات النهاردة', 'No deliveries today') }) + '</div>';
+  }
+  function zonesCard() {
+    var zs = dZones();
+    return '<div class="card"><div class="cardhead"><h3>' + A('مناطق التوصيل ورسومها', 'Delivery zones and fees') + '</h3>' + badge(num(zs.length) + ' ' + A('منطقة', 'zones'), '') + '</div>' +
+      '<p class="hint">' + A('كل منطقة ورسوم التوصيل بتاعتها. الرسوم بتتحسب تلقائي لما تختار المنطقة في التوصيل.', 'Each zone with its delivery fee. The fee is picked automatically when you choose the zone.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('منطقة جديدة', 'New zone') + '</span><input id="dz_name" type="text" placeholder="' + esc(A('اسم المنطقة', 'zone name')) + '"></label>' +
+      '<label class="fld"><span>' + A('الرسوم', 'Fee') + '</span><input id="dz_fee" type="number" min="0" step="1" placeholder="10"></label>' +
+      '<button class="btn ghost" data-x3="dzadd">' + ic('plus') + A('أضف منطقة', 'Add zone') + '</button></div>' +
+      table([{ h: A('المنطقة', 'Zone') }, { h: A('الرسوم', 'Fee'), c: 'n' }, { h: '', c: 'act' }],
+        zs.map(function (z) { return [esc(L(z.name)), money(z.fee), '<button class="btn ghost sm" data-x3="dzdel" data-id="' + z.id + '">' + ic('trash') + '</button>']; }), { empty: t('no_data') }) + '</div>';
+  }
+  function courierCard() {
+    var rows = todayDeliveries(), by = {}, order = [];
+    rows.forEach(function (x) {
+      var k = x.courier || A('بدون مندوب', 'unassigned');
+      if (!by[k]) { by[k] = { k: k, n: 0, done: 0, fees: 0, tot: 0 }; order.push(k); }
+      var o = by[k]; o.n++; o.fees += x.fee || 0; o.tot += x.total || 0; if (x.status === 'done') o.done++;
+    });
+    var p = commPct(), list = order.map(function (k) { return by[k]; });
+    list.forEach(function (x) { x.comm = SM.r2(x.fees * p / 100); });
+    list.sort(function (a, b) { return b.done - a.done; });
+    var totComm = list.reduce(function (a, x) { return a + x.comm; }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('عمولة المندوبين النهاردة', "Couriers' commission today") + '</h3>' + badge(money(totComm), totComm ? 'warn' : '') + '</div>' +
+      '<p class="hint">' + A('العمولة نسبة من رسوم التوصيل اللي اتسلّمت. غيّر النسبة تحت لو حسابك مختلف.', 'Commission is a share of the delivery fees actually delivered. Change the share below if yours differs.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('نسبة العمولة %', 'Commission %') + '</span><input id="dc_pct" type="number" min="0" max="50" step="1" value="' + p + '"></label>' +
+      '<button class="btn ghost" data-x3="dcsave">' + t('save') + '</button>' +
+      '<button class="btn ghost" data-x3="dlprint">' + ic('print') + A('اطبع كشف اليوم', "Print today's sheet") + '</button></div>' +
+      table([{ h: A('المندوب', 'Courier') }, { h: A('طلبات', 'Orders'), c: 'n' }, { h: A('اتسلّم', 'Delivered'), c: 'n' }, { h: A('رسوم', 'Fees'), c: 'n' }, { h: A('العمولة', 'Commission'), c: 'n' }],
+        list.map(function (x) { return ['<b>' + esc(x.k) + '</b>', num(x.n), num(x.done), money(x.fees), '<b>' + money(x.comm) + '</b>']; }), { empty: A('مفيش توصيلات النهاردة', 'No deliveries today') }) + '</div>';
+  }
+  function printDeliveryDay() {
+    var rows = todayDeliveries().slice().sort(function (a, b) { return a.ts - b.ts; });
+    var fees = rows.reduce(function (a, x) { return a + (x.fee || 0); }, 0);
+    var p = commPct();
+    X.pfOpen(A('توصيلات اليوم', "Today's deliveries"), function () {
+      return '<h2 style="margin:0 0 4px">' + A('كشف توصيلات اليوم', "Today's delivery sheet") + '</h2>' +
+        '<div style="color:#555;font-size:13px;margin-bottom:8px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+        [A('الطلب', 'Order'), A('العميل', 'Customer'), A('المنطقة', 'Zone'), A('المندوب', 'Courier'), A('الرسوم', 'Fee'), A('الإجمالي', 'Total'), A('الحالة', 'Status')].map(function (h) { return '<th style="text-align:start;border-bottom:1px solid #ccc;padding:4px">' + h + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + rows.map(function (x) {
+          return '<tr>' + [esc(x.no), esc(x.cust), esc(x.zoneName || '-'), esc(x.courier || '-'), money(x.fee || 0), money(x.total || 0), dStat(x.status)].map(function (c) { return '<td style="border-bottom:1px solid #eee;padding:4px">' + c + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>' +
+        '<div style="margin-top:10px;font-size:14px">' + A('عدد التوصيلات', 'Deliveries') + ': <b>' + num(rows.length) + '</b> · ' + A('إجمالي الرسوم', 'Fees') + ': <b>' + money(fees) + '</b> · ' + A('العمولة', 'Commission') + ' (' + num(p) + '%): <b>' + money(SM.r2(fees * p / 100)) + '</b></div>';
+    }, { start: 'a4' });
+  }
+  function addDelivery() {
+    var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+    var cust = (g('dl_cust') || '').trim(), phone = (g('dl_phone') || '').trim(), addr = (g('dl_addr') || '').trim();
+    if (!cust && !phone) { toast(A('اكتب اسم العميل أو تليفونه', 'Enter the customer name or phone'), 'warn'); return; }
+    var zid = g('dl_zone'), z = dZones().filter(function (x) { return x.id === zid; })[0] || { id: '', name: '', fee: 0 };
+    var d = DB(); d.seq.dl = (d.seq.dl || 0) + 1;
+    dList().push({
+      id: 'dl' + d.seq.dl, no: 'DL-' + (1000 + d.seq.dl), ts: Date.now(), cust: cust || phone, phone: phone, addr: addr,
+      zone: z.id, zoneName: L(z.name), fee: SM.r2(z.fee || 0), total: SM.r2(X.readNum(document.getElementById('dl_total')) || 0),
+      courier: (g('dl_courier') || '').trim(), status: 'new', note: ''
+    });
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function setDeliveryStatus(id, st) {
+    var x = dList().filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    x.status = st; if (st === 'done') x.doneAt = Date.now();
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function addZone() {
+    var n = (document.getElementById('dz_name') || {}).value || '', f = X.readNum(document.getElementById('dz_fee'));
+    if (!n.trim()) { toast(A('اكتب اسم المنطقة', 'Enter the zone name'), 'warn'); return; }
+    var d = DB(); d.seq.dz = (d.seq.dz || 0) + 1;
+    dZones().push({ id: 'z' + d.seq.dz + 'x', name: [n.trim(), n.trim()], fee: SM.r2(f || 0) });
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function delZone(id) {
+    var s = DB().settings; s.deliveryZones = dZones().filter(function (z) { return z.id !== id; });
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function deliveryCards() { return deliveryCard() + courierCard() + zonesCard(); }
+  var oldSalesD = V.sales.render;
+  V.sales.render = function () { return oldSalesD.apply(this, arguments) + deliveryCards(); };
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
@@ -620,6 +739,12 @@
       if (!inp || !c3) return;
       c3.limit = Math.max(0, SM.r2(X.readNum(inp))); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
     }
+    if (act === 'dladd') { addDelivery(); e.preventDefault(); return; }
+    if (act === 'dlst') { setDeliveryStatus(id, b.getAttribute('data-st')); e.preventDefault(); return; }
+    if (act === 'dzadd') { addZone(); e.preventDefault(); return; }
+    if (act === 'dzdel') { delZone(id); e.preventDefault(); return; }
+    if (act === 'dcsave') { var pe = document.getElementById('dc_pct'); DB().settings.deliveryComm = Math.max(0, Math.min(50, X.readNum(pe) || 0)); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return; }
+    if (act === 'dlprint') { printDeliveryDay(); e.preventDefault(); return; }
     if (act === 'wclaim') { printClaim(id); e.preventDefault(); return; }
     if (act === 'psprint') {
       var sel = document.getElementById('ps_v'); if (!sel) return;
@@ -634,7 +759,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 8, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 9, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

@@ -734,3 +734,72 @@
     }
   });
 })();
+
+/* ================= app4 part 7: ideas 84 (sync conflicts) and 162 (multi-currency) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 7: no __SMX3'); return; }
+  var SM = X.SM, V = X.V, esc = X.esc, money = X.money, num = X.num, toast = X.toast, rerender = X.rerender,
+      A = X3.A, DB = X3.DB;
+  window.__SMX4V = 56;
+
+  /* ---------- 84: what clashed between devices ---------- */
+  function conflictCard() {
+    var d = DB(), rows = (d.conflicts || []).slice().reverse().slice(0, 8);
+    if (!rows.length) return '';
+    return '<div class="card"><div class="cardhead"><h3>' + A('تعارضات المزامنة', 'Sync conflicts') + '</h3><span class="bdg">' + num((d.conflicts || []).length) + '</span></div>' +
+      '<p class="hint">' + A('لما جهازين يعدّلوا نفس السجل، الأحدث بيتاخد والتاني بيتسجل هنا.',
+        'When two devices edit the same record the newest wins and the clash is listed here.') + '</p>' +
+      '<table class="tb" style="width:100%"><thead><tr><th>' + A('الوقت', 'When') + '</th><th>' + A('السجل', 'Record') + '</th><th>' + A('الاسم', 'Name') + '</th><th>' + A('اللي اتاخد', 'Kept') + '</th></tr></thead><tbody>' +
+      rows.map(function (c) {
+        return '<tr><td>' + esc(SM.dtF(c.ts)) + '</td><td class="ltr">' + esc(c.coll) + '/' + esc(c.rec) + '</td><td>' + esc(c.name || '') + '</td><td>' +
+          (c.winner === 'remote' ? A('نسخة الجهاز التاني', 'the other device') : A('نسخة الجهاز ده', 'this device')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  /* ---------- 162: a rate and a converter ---------- */
+  function fx() { var s = DB().settings; s.fx = s.fx || { code: 'USD', rate: 48.5, at: '' }; return s.fx; }
+  function fxCard() {
+    var f = fx(), log = (f.log || []).slice().reverse().slice(0, 5);
+    return '<div class="card"><div class="cardhead"><h3>' + A('العملة وسعر الصرف', 'Currency and exchange rate') + '</h3>' +
+      '<span class="bdg">' + esc(f.code) + ' = ' + money(f.rate) + '</span></div>' +
+      '<p class="hint">' + A('بتشتري بالدولار؟ سجّل السعر وحوّل أي مبلغ للجنيه في ثانية.', 'Buying in dollars? Save the rate and convert any amount to pounds.') + '</p>' +
+      '<div class="inrow"><label>' + A('العملة', 'Currency') + '<input class="inp ltr" id="x3fxCode" value="' + esc(f.code) + '" style="width:90px"></label>' +
+      '<label>' + A('سعر الصرف', 'Rate') + '<input class="inp" id="x3fxRate" type="number" step="0.01" value="' + esc(f.rate) + '" style="width:110px"></label>' +
+      '<button class="btn ghost" data-x3fx="save">' + A('احفظ السعر', 'Save rate') + '</button></div>' +
+      '<div class="inrow" style="margin-top:6px"><label>' + A('مبلغ بالعملة', 'Amount in currency') + '<input class="inp" id="x3fxAmt" type="number" step="0.01" style="width:110px"></label>' +
+      '<button class="btn pri" data-x3fx="calc">' + A('حوّل للجنيه', 'Convert') + '</button>' +
+      '<span id="x3fxOut" style="font-weight:700"></span></div>' +
+      (log.length ? '<p class="hint" style="margin-top:8px">' + log.map(function (l) { return esc(l.txt); }).join(' · ') + '</p>' : '') +
+      '</div>';
+  }
+
+  var os = V.settings.render;
+  V.settings.render = function () { return conflictCard() + fxCard() + os.apply(this, arguments); };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3fx]') : null; if (!b) return;
+    e.preventDefault();
+    var k = b.getAttribute('data-x3fx'), f = fx();
+    if (k === 'save') {
+      var code = ((document.getElementById('x3fxCode') || {}).value || '').trim().toUpperCase() || 'USD';
+      var rate = +((document.getElementById('x3fxRate') || {}).value || 0);
+      if (!(rate > 0)) { toast(A('اكتب سعر صرف صحيح', 'Enter a valid rate'), 'warn'); return; }
+      f.code = code; f.rate = SM.r2(rate); f.at = SM.todayStr();
+      SM.save(); toast(A('السعر اتحفظ', 'Rate saved'), 'ok'); rerender();
+    }
+    if (k === 'calc') {
+      var amt = +((document.getElementById('x3fxAmt') || {}).value || 0);
+      if (!(amt > 0)) { toast(A('اكتب مبلغ', 'Enter an amount'), 'warn'); return; }
+      var egp = SM.r2(amt * f.rate);
+      f.log = f.log || [];
+      f.log.push({ ts: Date.now(), txt: num(amt) + ' ' + f.code + ' = ' + num(egp) + ' ' + A('ج.م', 'EGP') });
+      if (f.log.length > 20) f.log.splice(0, f.log.length - 20);
+      SM.save();
+      var out = document.getElementById('x3fxOut');
+      if (out) out.textContent = num(amt) + ' ' + f.code + ' = ' + num(egp) + ' ' + A('ج.م', 'EGP');
+      toast(A('اتحسب', 'Converted'), 'ok');
+    }
+  });
+})();

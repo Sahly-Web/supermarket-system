@@ -42,49 +42,6 @@
       g.fillText(moneyT(amt), pad, y);
       g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
       y += 32;
-   the helpers app3 exposes on window.__SMX3 so app3 stays under the editor limit. */
-(function () {
-  'use strict';
-  var X = window.__SMX, X3 = window.__SMX3;
-  if (!X || !X3) { if (window.console) console.warn('app4.js: app3.js did not expose __SMX3'); return; }
-  var SM = X.SM, V = X.V, t = X.t, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
-      qtyS = X.qtyS, rerender = X.rerender, badge = X.badge, A = X3.A, kpi = X3.kpi, DB = X3.DB, pname = X3.pname;
-  window.__SMX4V = 47;
-  /* moneyT() returns HTML for the page; canvas and WhatsApp text need plain text. */
-  function moneyT(n) { return num(n) + (SM.isAr() ? ' ج.م' : ' EGP'); }
-
-  /* ================= 150: the invoice as a WhatsApp image ================= */
-  function payAr(k) {
-    var m = { cash: A('كاش', 'Cash'), card: A('بطاقة', 'Card'), wallet: A('محفظة', 'Wallet'), instapay: A('إنستاباي', 'InstaPay'), credit: A('آجل', 'Credit') };
-    return m[k] || k;
-  }
-  function drawInvoiceImage(s) {
-    var W = 760, pad = 26, rows = s.lines || [], H = 250 + rows.length * 32 + 150;
-    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    var g = cv.getContext('2d'), sh = DB().settings || {};
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.direction = 'rtl'; g.textAlign = 'right';
-    g.fillStyle = '#12213a'; g.font = 'bold 27px system-ui, sans-serif';
-    g.fillText(L(sh.name) || '', W - pad, 46);
-    g.fillStyle = '#5a6b85'; g.font = '15px system-ui, sans-serif';
-    g.fillText(L(sh.addr) || '', W - pad, 72);
-    g.fillText(sh.phone || '', W - pad, 94);
-    g.strokeStyle = '#12213a'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, 112); g.lineTo(W - pad, 112); g.stroke();
-    g.fillStyle = '#12213a'; g.font = 'bold 19px system-ui, sans-serif';
-    g.fillText(A('فاتورة', 'Invoice') + ' ' + s.no, W - pad, 142);
-    g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
-    g.fillText(SM.dtF(s.ts), W - pad, 166);
-    var y = 200;
-    rows.forEach(function (l) {
-      g.fillStyle = '#12213a'; g.font = '16px system-ui, sans-serif'; g.textAlign = 'right';
-      g.fillText(L(l.name), W - pad, y);
-      g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
-      g.fillText(qtyS(l.qty) + ' × ' + moneyT(l.price), W - 330, y);
-      g.fillStyle = '#12213a'; g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'left';
-      var amt = l.amt || l.net || (l.qty * l.price) || 0; /* some seed lines store 0 */
-      g.fillText(moneyT(amt), pad, y);
-      g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
-      y += 32;
     });
     y += 12;
     function tot(label, val, big) {

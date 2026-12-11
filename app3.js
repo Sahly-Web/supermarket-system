@@ -2109,6 +2109,25 @@
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
+    if (act === 'priv') { window.__SMX_PRIV = !window.__SMX_PRIV; applyPriv(); e.preventDefault(); return; }
+    if (act === 'lock') { lockScreen(); e.preventDefault(); return; }
+    if (act === 'cpn') { couponEntry(); e.preventDefault(); return; }
+    if (act === 'cpadd') {
+      var cd = (document.getElementById('cp_code').value || '').trim().toUpperCase();
+      var cv = Math.max(0, X.readNum(document.getElementById('cp_v')));
+      if (!cd) { toast(A('اكتب الكود', 'Type the code'), 'warn'); return; }
+      if (!(cv > 0)) { toast(A('اكتب قيمة الخصم', 'Type the discount value'), 'warn'); return; }
+      var list = coupons();
+      var ex = list.filter(function (x) { return String(x.code).toUpperCase() === cd; })[0];
+      var item = { code: cd, type: document.getElementById('cp_type').value, v: cv, from: document.getElementById('cp_from').value || '', to: document.getElementById('cp_to').value || '', active: true, used: (ex && ex.used) || 0 };
+      if (ex) { list[list.indexOf(ex)] = item; } else { list.push(item); }
+      SM.audit('coupon_add', cd); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
+    if (act === 'cpdel') {
+      var dd = b.dataset.id;
+      DB().settings.coupons = coupons().filter(function (x) { return x.code !== dd; });
+      SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
     if (act === 'rdsave') {
       var rs = document.getElementById('rd_step');
       DB().settings.roundTo = rs ? (+rs.value || 0) : 0;
@@ -2148,6 +2167,7 @@
   setTimeout(watchDigits, 900);
   setTimeout(logLogin, 1500);
   setTimeout(bkSaveDaily, 2500);
+  setTimeout(quickBar, 900);
 
 
   /* ================= 77: round the invoice total + log the difference ================= */
@@ -2220,7 +2240,134 @@
     try { SM.save(); } catch (e) {}
   })();
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 30, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 94 + 96: customer-facing mode and a quick screen lock ================= */
+  var SVG_LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V7a4 4 0 018 0v3.5"/></svg>';
+  var SVG_EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+  (function privCss() {
+    var st = document.createElement('style');
+    st.textContent = 'body.x3priv .kpi{filter:blur(7px)}' +
+      'body.x3priv [data-cost]{display:none!important}' +
+      '#x3bar{position:fixed;bottom:14px;left:14px;z-index:70;display:flex;flex-direction:column;gap:6px}' +
+      '#x3bar .btn{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.16)}' +
+      'html.x3dark #x3bar .btn{background:#16232f;color:#e9eff7;border-color:#25384a}' +
+      '#x3lock{position:fixed;inset:0;z-index:9999;background:rgba(10,20,30,.97);display:flex;align-items:center;justify-content:center}' +
+      '#x3lock .lk{background:#fff;border-radius:14px;padding:22px;width:min(360px,90vw);text-align:center}' +
+      'html.x3dark #x3lock .lk{background:#16232f;color:#e9eff7}';
+    document.head.appendChild(st);
+  })();
+  var origCan = SM.can;
+  SM.can = function (perm) {
+    if (perm === 'seeCost' && window.__SMX_PRIV) return false;
+    return origCan.apply(this, arguments);
+  };
+  function privOn() { return !!window.__SMX_PRIV; }
+  function applyPriv() {
+    document.body.classList.toggle('x3priv', privOn());
+    var b = document.getElementById('x3priv');
+    if (b) b.innerHTML = SVG_EYE + (privOn() ? A('وضع العميل شغال', 'Customer mode on') : A('وضع العميل', 'Customer mode'));
+    try { X.show(X.view); } catch (e) {}
+  }
+  function lockScreen() {
+    if (document.getElementById('x3lock')) return;
+    var el = document.createElement('div'); el.id = 'x3lock';
+    el.innerHTML = '<div class="lk"><h3 style="margin:0 0 6px">' + A('الشاشة مقفولة', 'Screen locked') + '</h3>' +
+      '<p style="margin:0 0 12px;font-size:13px;opacity:.75">' + A('ادخل الرقم السري بتاع أي موظف عشان تفتحها.', 'Enter any staff PIN to unlock.') + '</p>' +
+      '<input id="x3pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="width:100%;padding:12px;font-size:20px;text-align:center;letter-spacing:6px;border:1px solid #ccd;border-radius:10px">' +
+      '<div id="x3lkerr" style="color:#c22;min-height:18px;font-size:13px;margin-top:8px"></div>' +
+      '<button class="btn pri" id="x3lkgo" style="width:100%">' + A('فتح', 'Unlock') + '</button></div>';
+    document.body.appendChild(el);
+    var tries = 0;
+    function go() {
+      var inp = document.getElementById('x3pin'), err = document.getElementById('x3lkerr');
+      var pin = (inp.value || '').trim();
+      var st = (DB().staff || []).filter(function (x) { return x.active !== false && x.pin && x.pin === pin; })[0];
+      if (!st) { tries++; err.textContent = A('الرقم غلط (' + tries + ')', 'Wrong PIN (' + tries + ')'); inp.value = ''; inp.focus(); return; }
+      SM.audit('screen_unlock', L(st.name)); SM.save();
+      if (el.parentNode) el.parentNode.removeChild(el);
+      toast(A('اتفتحت', 'Unlocked'), 'ok');
+    }
+    document.getElementById('x3lkgo').addEventListener('click', go);
+    document.getElementById('x3pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    setTimeout(function () { var i = document.getElementById('x3pin'); if (i) i.focus(); }, 80);
+  }
+  function quickBar() {
+    if (document.getElementById('x3bar')) return;
+    var d = document.createElement('div'); d.id = 'x3bar';
+    d.innerHTML = '<button class="btn ghost sm" id="x3priv" data-x3="priv">' + SVG_EYE + A('وضع العميل', 'Customer mode') + '</button>' +
+      '<button class="btn ghost sm" id="x3lockbtn" data-x3="lock">' + SVG_LOCK + A('قفل الشاشة', 'Lock screen') + '</button>';
+    document.body.appendChild(d);
+  }
+
+  /* ================= 144: discount codes ================= */
+  function coupons() { var st = DB().settings; st.coupons = st.coupons || []; return st.coupons; }
+  function cpLive(c) {
+    var now = Date.now();
+    if (c.active === false) return false;
+    if (c.from && now < new Date(c.from + 'T00:00:00').getTime()) return false;
+    if (c.to && now > new Date(c.to + 'T23:59:59').getTime()) return false;
+    return true;
+  }
+  function couponCard() {
+    var rows = coupons();
+    return '<div class="card"><div class="cardhead"><h3>' + A('أكواد الخصم', 'Discount codes') + '</h3>' + badge(num(rows.length) + ' ' + A('كود', 'codes'), rows.length ? 'ok' : '') + '</div>' +
+      '<p class="hint">' + A('كود لفترة معينة (رمضان، العيد، عرض أسبوعي). الكاشير بيدخله من شاشة البيع والخصم بيتطبق لوحده، والاستخدام بيتسجل.', 'A code for a set period (Ramadan, Eid, a weekly offer). The cashier enters it on the sales screen, the discount applies, and each use is recorded.') + '</p>' +
+      table([{ h: A('الكود', 'Code') }, { h: A('الخصم', 'Discount'), c: 'n' }, { h: A('من', 'From') }, { h: A('إلى', 'To') }, { h: A('استخدم', 'Used'), c: 'n' }, { h: '', c: 'act' }],
+        rows.map(function (c) {
+          return ['<bdi class="ltr">' + esc(c.code) + '</bdi>' + (cpLive(c) ? '' : ' <span class="sub">' + A('مقفول', 'off') + '</span>'),
+            c.type === 'pct' ? num(c.v) + '%' : money(c.v), esc(c.from || '—'), esc(c.to || '—'), num(c.used || 0),
+            '<button class="btn ghost sm" data-x3="cpdel" data-id="' + esc(c.code) + '">' + t('delete') + '</button>'];
+        }), { empty: A('مفيش أكواد لسه', 'No codes yet') }) +
+      '<div class="inrow"><label class="fld"><span>' + A('الكود', 'Code') + '</span><input id="cp_code" class="ltr" maxlength="16" placeholder="RAMADAN"></label>' +
+      '<label class="fld"><span>' + A('النوع', 'Type') + '</span><select id="cp_type"><option value="pct">' + A('نسبة %', 'Percent %') + '</option><option value="amt">' + A('مبلغ', 'Amount') + '</option></select></label>' +
+      '<label class="fld"><span>' + A('القيمة', 'Value') + '</span><input id="cp_v" type="number" min="0" step="0.5"></label>' +
+      '<label class="fld"><span>' + A('من', 'From') + '</span><input id="cp_from" type="date"></label>' +
+      '<label class="fld"><span>' + A('إلى', 'To') + '</span><input id="cp_to" type="date"></label>' +
+      '<button class="btn pri" data-x3="cpadd">' + t('save') + '</button></div></div>';
+  }
+  function applyDisc(c) {
+    var b = document.getElementById('discbtn');
+    if (!b) { toast(A('افتح شاشة البيع الأول', 'Open the sales screen first'), 'warn'); return; }
+    b.click();
+    setTimeout(function () {
+      var ty = document.getElementById('d_t'), v = document.getElementById('d_v');
+      if (!ty || !v) return;
+      ty.value = c.type === 'pct' ? 'pct' : 'amt';
+      v.value = String(c.v);
+      var ap = [].slice.call(document.querySelectorAll('.ov .btn')).filter(function (x) { return (x.innerText || '').trim() === t('apply'); })[0];
+      if (ap) ap.click();
+      c.used = (c.used || 0) + 1;
+      SM.audit('coupon', c.code + ' · ' + (c.type === 'pct' ? c.v + '%' : SM.moneyTxt(c.v)));
+      SM.save();
+      var pb = document.getElementById('x3cpn');
+      if (pb) pb.innerHTML = ic('offers') + esc(c.code);
+      toast(A('اتطبق كود ' + c.code, 'Code applied: ' + c.code), 'ok');
+    }, 400);
+  }
+  function couponEntry() {
+    modal({ title: A('كود خصم', 'Discount code'),
+      body: '<p class="hint">' + A('اكتب الكود واضغط تطبيق. لو الكود مش شغال هيعرفك.', 'Type the code and apply. If it is not valid you will be told.') + '</p>' +
+        '<input id="cp_in" class="ltr" maxlength="16" autocomplete="off" style="width:100%;padding:12px;font-size:18px;text-align:center;letter-spacing:2px;border:1px solid #ccd;border-radius:10px"><div class="formerr" id="ferr" role="alert"></div>',
+      foot: [{ label: A('تطبيق', 'Apply'), cls: 'pri', fn: function () {
+        var code = (document.getElementById('cp_in').value || '').trim().toUpperCase();
+        var c = coupons().filter(function (x) { return String(x.code).toUpperCase() === code; })[0];
+        var err = document.getElementById('ferr');
+        if (!c) { err.textContent = A('الكود مش موجود', 'Code not found'); return; }
+        if (!cpLive(c)) { err.textContent = A('الكود مش شغال دلوقتي', 'That code is not active now'); return; }
+        closeModal();
+        applyDisc(c);
+      } }, { label: t('cancel'), cls: 'ghost', fn: closeModal }] });
+    setTimeout(function () { var i = document.getElementById('cp_in'); if (i) i.focus(); }, 80);
+  }
+  var oldPos14 = V.pos.render;
+  V.pos.render = function () {
+    var h = oldPos14.apply(this, arguments);
+    return h.replace('<button type="button" class="btn ghost" id="discbtn">', '<button type="button" class="btn ghost" id="x3cpn" data-x3="cpn">' + ic('offers') + A('كود خصم', 'Code') + '</button><button type="button" class="btn ghost" id="discbtn">');
+  };
+  var oldSet14 = V.settings.render;
+  V.settings.render = function () { return oldSet14.apply(this, arguments) + couponCard(); };
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 31, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

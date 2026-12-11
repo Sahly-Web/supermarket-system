@@ -2133,6 +2133,22 @@
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
+    if (act === 'gsave') {
+      groups().forEach(function (g) {
+        var ts2 = document.querySelector('[data-gtier="' + g.id + '"]'), dc = document.querySelector('[data-gdisc="' + g.id + '"]');
+        if (ts2) g.tier = ts2.value || '';
+        if (dc) g.disc = Math.min(30, Math.max(0, X.readNum(dc)));
+      });
+      SM.audit('groups_cfg', groups().map(function (g) { return L(g.name) + ' ' + (g.tier ? SM.tierName(g.tier) : '-') + ':' + (g.disc || 0) + '%'; }).join(' · '));
+      SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
+    if (act === 'gadd') {
+      var g0 = (document.getElementById('g_n0').value || '').trim(), g1 = (document.getElementById('g_n1').value || '').trim();
+      if (!g0 && !g1) { toast(A('اكتب اسم المجموعة', 'Type the group name'), 'warn'); return; }
+      if (!g0) g0 = g1; if (!g1) g1 = g0;
+      groups().push({ id: 'g' + Date.now().toString(36), name: [g0, g1], tier: '', disc: 0 });
+      SM.audit('group_add', g0); SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
     if (act === 'imdo') { importRun(); e.preventDefault(); return; }
     if (act === 'imtpl') {
       SM.download('products-template.csv', 'code,name_ar,name_en,cat,unit,cost,price,stock\n6221000111111,لبن جهينة ١ لتر,Juhayna milk 1L,dairy,pc,20,25,24\n6221000222222,طماطم,Tomatoes,produce,kg,12,16,30\n', 'text/csv');
@@ -2622,8 +2638,16 @@
       '<p class="hint">' + A('كل مجموعة ليها سعر (مستوى سعر) أو خصم. لما الكاشير يختار عميل من مجموعة، السعر أو الخصم بيتطبق لوحده على الفاتورة.', 'Each group has its own price level or discount. When the cashier picks a customer from a group, the price level or discount applies to the invoice by itself.') + '</p>' +
       table([{ h: A('المجموعة', 'Group') }, { h: A('مستوى السعر', 'Price level') }, { h: A('خصم %', 'Discount %'), c: 'n' }, { h: A('عملاء', 'Customers'), c: 'n' }],
         gs.map(function (g) {
-          return ['<b>' + esc(L(g.name)) + '</b>', esc(g.tier ? SM.tierName(g.tier) : A('سعر عادي', 'Normal price')), num(g.disc || 0), num(counts[g.id] || 0)];
+          return ['<b>' + esc(L(g.name)) + '</b>',
+            '<select data-gtier="' + g.id + '"><option value="">' + A('سعر عادي', 'Normal price') + '</option>' +
+            SM.tierDefs().map(function (x) { return '<option value="' + x.id + '"' + (g.tier === x.id ? ' selected' : '') + '>' + esc(L(x.name)) + ' ' + num(x.pct) + '%</option>'; }).join('') + '</select>',
+            '<input type="number" min="0" max="30" step="0.5" data-gdisc="' + g.id + '" value="' + (+g.disc || 0) + '" style="width:80px">',
+            num(counts[g.id] || 0)];
         }), { empty: A('مفيش مجموعات', 'No groups') }) +
+      '<div class="inrow"><label class="fld"><span>' + A('مجموعة جديدة (عربي)', 'New group (Arabic)') + '</span><input id="g_n0" maxlength="20"></label>' +
+      '<label class="fld"><span>' + A('بالإنجليزي', 'English') + '</span><input id="g_n1" class="ltr" maxlength="20"></label>' +
+      '<button class="btn pri" data-x3="gadd">' + A('ضيف', 'Add') + '</button>' +
+      '<button class="btn ghost" data-x3="gsave">' + t('save') + '</button></div>' +
       table([{ h: A('العميل', 'Customer') }, { h: A('المجموعة', 'Group') }],
         (d.customers || []).slice(0, 40).map(function (c) {
           return ['<b>' + esc(L(c.name)) + '</b>',
@@ -2670,14 +2694,14 @@
     });
     if (added) { SM.audit('import_products', num(added) + ' ' + A('صنف', 'items') + ' · ' + num(skipped) + ' ' + A('متخطي', 'skipped')); SM.save(); }
     if (res) res.innerHTML = '<b>' + A('اتضاف ' + num(added) + ' صنف', num(added) + ' items added') + '</b> · ' + A('متخطي ' + num(skipped) + ' (باركود موجود)', num(skipped) + ' skipped (barcode exists)') + ' · ' + A('سطور ناقصة ' + num(bad), num(bad) + ' incomplete rows');
-    if (added) { toast(A('الاستيراد خلص', 'Import done'), 'ok'); rerender(); }
+    if (added) { toast(A('اتضاف ' + num(added) + ' صنف · متخطي ' + num(skipped) + ' · ناقص ' + num(bad), num(added) + ' added · ' + num(skipped) + ' skipped · ' + num(bad) + ' incomplete'), 'ok'); rerender(); }
   }
   var oldCust17 = V.customers.render;
   V.customers.render = function () { return oldCust17.apply(this, arguments) + groupsCard(); };
   var oldProd17 = V.products.render;
   V.products.render = function () { return oldProd17.apply(this, arguments) + importCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 36, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 37, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

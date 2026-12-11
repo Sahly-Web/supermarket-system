@@ -2775,7 +2775,190 @@
   var oldRep18 = V.reports.render;
   V.reports.render = function () { return oldRep18.apply(this, arguments) + vatCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 38, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 88: a different price for the same item per branch ================= */
+  function tillLoc() { var d = DB(); return (d.settings && d.settings.posLoc) || 'floor'; }
+  function bPrice(p) { var m = (p && p.bp) || {}, v = m[tillLoc()]; return v > 0 ? v : null; }
+  var oldTier39 = SM.tierPrice;
+  SM.tierPrice = function (p, tier, d) {
+    var bp = bPrice(p);
+    if (bp == null) return oldTier39(p, tier, d);
+    if (!tier) return bp;
+    if (p.tp && p.tp[tier] > 0) return p.tp[tier];
+    var defs = SM.tierDefs(d), x = null, i;
+    for (i = 0; i < defs.length; i++) { if (defs[i].id === tier) { x = defs[i]; break; } }
+    if (!x) return bp;
+    return SM.r2(bp * (1 - (x.pct || 0) / 100));
+  };
+  function branchPriceCard() {
+    var B = SM.branches(); if (!B.length) return '';
+    var d = DB(), prods = (d.products || []).filter(function (p) { return p.active !== false; });
+    var cur = tillLoc();
+    var over = prods.filter(function (p) { return p.bp && Object.keys(p.bp).length; });
+    var rows = over.map(function (p) {
+      var r = ['<b>' + pname(p) + '</b>', money(p.price)];
+      B.forEach(function (b) { var v = (p.bp || {})[b.id]; r.push(v > 0 ? '<b>' + money(v) + '</b>' : '<span class="sub">' + A('نفس السعر', 'same') + '</span>'); });
+      r.push('<button class="btn ghost sm" data-x3bp="del" data-pid="' + esc(p.id) + '">' + A('مسح', 'clear') + '</button>');
+      return r;
+    });
+    var heads = [{ h: A('الصنف', 'Item') }, { h: A('سعر المحل', 'Shop price'), c: 'n' }];
+    B.forEach(function (b) { heads.push({ h: esc(L(b.name)), c: 'n' }); });
+    heads.push({ h: '', c: 'act' });
+    return '<div class="card"><div class="cardhead"><h3>' + A('سعر مختلف لكل فرع', 'A different price per branch') + '</h3>' + badge(SM.locName(cur), 'ok') + '</div>' +
+      '<p class="hint">' + A('لو صنف سعره مختلف في فرع، حدده هنا. الكاشير بيحاسب بسعر الفرع اللي بتبيع منه، والموقع الحالي دلوقتي: ', 'If an item sells at a different price in a branch, set it here. The till charges the price of the branch it sells from, and the current place is: ') + esc(SM.locName(cur)) + '.</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="x3bp_p">' + prods.map(function (p) { return '<option value="' + esc(p.id) + '">' + pname(p) + ' — ' + money(p.price) + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="inrow">' + B.map(function (b) {
+        return '<label class="fld"><span>' + esc(L(b.name)) + '</span><input type="number" min="0" step="0.25" id="x3bp_' + esc(b.id) + '" placeholder="' + esc(A('نفس سعر المحل', 'same as shop')) + '"></label>';
+      }).join('') + '</div>' +
+      '<div class="inrow" style="margin-top:8px"><button class="btn pri" data-x3bp="save">' + A('حفظ سعر الفرع', 'Save branch price') + '</button></div>' +
+      (rows.length ? table(heads, rows) : '<p class="hint">' + A('مفيش أسعار فروع مختلفة لحد الآن.', 'No branch prices set yet.') + '</p>') + '</div>';
+  }
+  var oldBranchesTab39 = V.reports.t_branches;
+  V.reports.t_branches = function () { return oldBranchesTab39.apply(this, arguments) + branchPriceCard(); };
+  /* the cashier grid shows the price of the place it sells from, so a branch override is visible there too */
+  function tileFix39() {
+    [].forEach.call(document.querySelectorAll('.tile[data-pid]'), function (el) {
+      var p = SM.prod(el.getAttribute('data-pid')); if (!p) return;
+      var bp = bPrice(p); if (bp == null) return;
+      var tp = el.querySelector('.tp'); if (!tp) return;
+      tp.innerHTML = '<s class="was">' + money(p.price) + '</s> ' + money(bp) + (p.unit === 'kg' ? '/' + A('كجم', 'kg') : '');
+      el.setAttribute('title', A('سعر فرع ', 'branch price ') + SM.locName(tillLoc()));
+    });
+  }
+  var oldPos39 = V.pos.render;
+  V.pos.render = function () { var h = oldPos39.apply(this, arguments); setTimeout(tileFix39, 0); return h; };
+
+  /* ================= 146: label designer ================= */
+  function lblDesign() {
+    var d = DB();
+    d.settings.lblDesign = d.settings.lblDesign || { fs: 'm', name: true, price: true, bar: true, code: true };
+    return d.settings.lblDesign;
+  }
+  function lblSizeMM() { var q = String(DB().settings.lblSize || '50x30').split('x'); return [parseFloat(q[0]) || 50, parseFloat(q[1]) || 30]; }
+  function myLabel(p, w, h, D) {
+    var small = w <= 40, bh = Math.max(6, Math.round(h * (small ? 0.36 : 0.4)));
+    var px = D.fs === 's' ? 10 : (D.fs === 'l' ? 16 : 12);
+    return '<div class="lbl' + (small ? ' sm' : '') + (w >= 100 ? ' xl' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm">' +
+      (D.name ? '<div class="ln" style="font-size:' + px + 'px">' + pname(p) + '</div>' : '') +
+      (D.bar ? SM.bcSVG(p.code, bh) : '') +
+      (D.code ? '<div class="lc cd" style="font-size:' + Math.max(7, px - 3) + 'px">' + esc(p.code) + '</div>' : '') +
+      (D.price ? '<div class="lp" style="font-size:' + (px + 4) + 'px">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + A('كجم', 'kg') + '</small>' : '') + '</div>' : '') +
+      '</div>';
+  }
+  function lblDesignCard() {
+    var D = lblDesign(), sz = lblSizeMM(), p0 = (DB().products || [])[0];
+    return '<div class="card"><div class="cardhead"><h3>' + A('مصمم الملصق', 'Label designer') + '</h3>' + badge(sz[0] + ' × ' + sz[1] + ' mm', 'ok') + '</div>' +
+      '<p class="hint">' + A('اختار الحقول وحجم الخط، شوف المعاينة، وبعدين اطبع المحدد بالتصميم ده.', 'Pick the fields and the font size, check the preview, then print the selected items with this design.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('حجم الخط', 'Font size') + '</span><select id="x3ld_fs">' + X.opts([['s', A('صغير', 'Small')], ['m', A('عادي', 'Normal')], ['l', A('كبير', 'Large')]], D.fs) + '</select></label></div>' +
+      '<div class="inrow">' + [['name', A('اسم الصنف', 'Item name')], ['price', A('السعر', 'Price')], ['bar', A('رسم الباركود', 'Barcode bars')], ['code', A('رقم الباركود', 'Barcode number')]].map(function (f) {
+        return '<label style="display:inline-flex;align-items:center;gap:6px;margin:4px 10px"><input type="checkbox" data-x3ldf="' + f[0] + '"' + (D[f[0]] ? ' checked' : '') + '> ' + f[1] + '</label>';
+      }).join('') + '</div>' +
+      '<div class="lblprev" id="x3ldprev">' + (p0 ? '<div class="lblframe">' + myLabel(p0, sz[0], sz[1], D) + '</div>' : '') + '</div>' +
+      '<button class="btn pri" data-x3ld="print">' + ic('print') + ' ' + A('طباعة المحدد بالتصميم', 'Print selected with this design') + '</button></div>';
+  }
+  var oldLbl39 = V.labels.render;
+  V.labels.render = function () { return oldLbl39.apply(this, arguments) + lblDesignCard(); };
+
+  /* ================= 151: printed customer statement ================= */
+  function payAr39(k) {
+    var m = { cash: A('كاش', 'Cash'), card: A('بطاقة', 'Card'), wallet: A('محفظة', 'Wallet'), instapay: A('إنستاباي', 'InstaPay'), credit: A('آجل', 'Credit') };
+    return m[k] || k;
+  }
+  function stmtCard() {
+    var cs = (DB().customers || []); if (!cs.length) return '';
+    return '<div class="card"><div class="cardhead"><h3>' + A('كشف حساب مطبوع للعميل', 'Printed customer statement') + '</h3></div>' +
+      '<p class="hint">' + A('كشف فيه كل فواتير العميل ومرتجعاته ومدفوعاته ورصيده، يتطبع ورق أو PDF.', 'A statement with every invoice, return, payment and the balance, printed on paper or as PDF.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('العميل', 'Customer') + '</span><select id="x3st_c">' + cs.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(L(c.name)) + ' — ' + esc(c.phone) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="btn pri" data-x3st="print">' + ic('print') + ' ' + A('طباعة الكشف', 'Print statement') + '</button></div></div>';
+  }
+  var oldCust39 = V.customers.render;
+  V.customers.render = function () { return oldCust39.apply(this, arguments) + stmtCard(); };
+  function stmtDoc(c) {
+    var d = DB(), shop = d.settings || {};
+    var ss = (d.sales || []).filter(function (s) { return s.cust === c.id; }).slice().sort(function (a, b) { return a.ts - b.ts; });
+    var rets = (d.returns || []).filter(function (r) { var s = SM.find('sales', r.sale); return s && s.cust === c.id; });
+    var tot = 0, paid = 0, ret = 0;
+    var rows = ss.map(function (s) {
+      tot = SM.r2(tot + s.total);
+      var ks = Object.keys(s.pay || {}).filter(function (k) { return s.pay[k]; });
+      paid = SM.r2(paid + ks.filter(function (k) { return k !== 'credit'; }).reduce(function (a, k) { return a + s.pay[k]; }, 0));
+      return ['<span class="cd">' + esc(s.no) + '</span>', SM.dtF(s.ts), num(s.lines.length), money(s.total), ks.map(function (k) { return payAr39(k); }).join(' + ')];
+    });
+    rets.forEach(function (r) { ret = SM.r2(ret + (r.refund || 0)); });
+    var retRows = rets.map(function (r) { return ['<span class="cd">' + esc((SM.find('sales', r.sale) || {}).no || '-') + '</span>', SM.dtF(r.ts), money(r.refund || 0)]; });
+    return '<div class="docstmt">' +
+      '<div class="dhead"><div><b style="font-size:18px">' + esc(L(shop.name) || '') + '</b><div class="sub">' + esc(L(shop.addr) || '') + '</div><div class="sub ltr">' + esc(shop.phone || '') + '</div></div>' +
+      '<div style="text-align:end"><b>' + A('كشف حساب عميل', 'Customer statement') + '</b><div class="sub">' + SM.dtF(Date.now()) + '</div></div></div>' +
+      '<div class="kvs" style="margin:10px 0"><div><span>' + A('العميل', 'Customer') + '</span><b>' + esc(L(c.name)) + '</b></div><div><span>' + A('الموبايل', 'Phone') + '</span><b class="ltr">' + esc(c.phone || '') + '</b></div>' +
+      '<div><span>' + A('فواتير', 'Invoices') + '</span><b>' + num(ss.length) + '</b></div><div><span>' + A('إجمالي المشتريات', 'Total purchases') + '</span><b>' + money(tot) + '</b></div>' +
+      '<div><span>' + A('مرتجعات', 'Returns') + '</span><b>' + money(ret) + '</b></div><div><span>' + A('مدفوع', 'Paid') + '</span><b>' + money(paid) + '</b></div>' +
+      '<div><span>' + A('الرصيد المستحق', 'Balance due') + '</span><b>' + money(c.bal || 0) + '</b></div></div>' +
+      (rows.length ? table([{ h: A('فاتورة', 'Invoice') }, { h: A('التاريخ', 'Date') }, { h: A('أصناف', 'Items'), c: 'n' }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('الدفع', 'Payment') }], rows) : '<p>' + A('مفيش فواتير للعميل ده.', 'No invoices for this customer.') + '</p>') +
+      (retRows.length ? '<h3 style="margin-top:10px">' + A('المرتجعات', 'Returns') + '</h3>' + table([{ h: A('فاتورة', 'Invoice') }, { h: A('التاريخ', 'Date') }, { h: A('المبلغ', 'Amount'), c: 'n' }], retRows) : '') +
+      '<p class="hint" style="margin-top:10px">' + A('الكشف صادر من ', 'Issued from ') + esc(L(shop.name) || '') + ' — ' + SM.dtF(Date.now()) + '</p></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3bp],[data-x3ld],[data-x3st]') : null; if (!b) return;
+    var d = DB();
+    if (b.getAttribute('data-x3bp')) {
+      var act = b.getAttribute('data-x3bp');
+      if (act === 'save') {
+        var pid = (document.getElementById('x3bp_p') || {}).value, p = pid && SM.prod(pid); if (!p) return;
+        p.bp = p.bp || {}; var n = 0;
+        SM.branches().forEach(function (br) {
+          var el = document.getElementById('x3bp_' + br.id); if (!el) return;
+          var v = SM.r2(parseFloat(el.value) || 0);
+          if (v > 0) { p.bp[br.id] = v; n++; } else { delete p.bp[br.id]; }
+        });
+        SM.save(); SM.audit('branch_price', L(p.name) + ' · ' + n);
+        toast(n ? A('سعر الفرع اتحفظ', 'Branch price saved') : A('سعر الفرع اتمسح', 'Branch price cleared'), 'ok');
+        rerender(); return;
+      }
+      if (act === 'del') {
+        var q = SM.prod(b.getAttribute('data-pid')); if (!q) return;
+        delete q.bp; SM.save(); toast(A('اتمسح', 'Cleared'), 'ok'); rerender(); return;
+      }
+    }
+    if (b.getAttribute('data-x3ld') === 'print') {
+      var D = lblDesign(), sz = lblSizeMM(), items = [];
+      [].forEach.call(document.querySelectorAll('[data-pick]'), function (cb) {
+        if (!cb.checked) return;
+        var id = cb.getAttribute('data-pick'), p = SM.prod(id); if (!p) return;
+        var ci = document.querySelector('[data-copies="' + id + '"]');
+        var n = Math.max(1, Math.min(500, Math.floor(parseFloat((ci || {}).value) || 1)));
+        items.push({ p: p, n: n });
+      });
+      if (!items.length) { toast(A('اختار أصناف الأول', 'Pick items first'), 'warn'); return; }
+      X.pfOpen(A('ملصقات بتصميمك', 'Your label design'), function (f) {
+        var all = []; items.forEach(function (it) { for (var i = 0; i < it.n; i++) all.push(it.p); });
+        if (f.k === 'roll') return all.map(function (p) { return '<div class="rollpage" style="width:' + sz[0] + 'mm;height:' + sz[1] + 'mm">' + myLabel(p, sz[0], sz[1], D) + '</div>'; }).join('');
+        var cols = Math.max(1, Math.floor((210 - 16) / sz[0]));
+        return '<div class="lsheet" style="grid-template-columns:repeat(' + cols + ',' + sz[0] + 'mm)">' + all.map(function (p) { return myLabel(p, sz[0], sz[1], D); }).join('') + '</div>';
+      }, { noLang: true, kind: 'labels', start: 'sheet', formats: [
+        { k: 'sheet', label: A('ورق A4', 'A4 sheet'), w: 210, h: 297, m: 8, t: 'lbl-sheet' },
+        { k: 'roll', label: A('رول', 'Roll'), w: sz[0], h: sz[1], m: 0, t: 'lbl-roll' }] });
+      return;
+    }
+    if (b.getAttribute('data-x3st') === 'print') {
+      var cid = (document.getElementById('x3st_c') || {}).value, c = cid && SM.find('customers', cid); if (!c) return;
+      X.pfOpen(A('كشف حساب', 'Statement'), function () { return stmtDoc(c); }, { noLang: true, kind: 'statement', start: 'a4', formats: [
+        { k: 'a4', label: 'A4', w: 210, h: 297, m: 12, t: 'a4' }] });
+      return;
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var f = e.target.getAttribute && e.target.getAttribute('data-x3ldf');
+    var fs = e.target.id === 'x3ld_fs';
+    if (!f && !fs) return;
+    var D = lblDesign();
+    if (f) { D[f] = !!e.target.checked; }
+    if (fs) { D.fs = e.target.value; }
+    SM.save();
+    var sz = lblSizeMM(), p0 = (DB().products || [])[0], box = document.getElementById('x3ldprev');
+    if (box && p0) box.innerHTML = '<div class="lblframe">' + myLabel(p0, sz[0], sz[1], D) + '</div>';
+  });
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 39, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

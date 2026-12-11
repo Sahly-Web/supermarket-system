@@ -1823,6 +1823,77 @@
     sh.note = (el.value || '').slice(0, 120); SM.save(); toast(t('saved'), 'ok'); rerender();
   }
 
+  /* ================= 83: sync status ================= */
+  function syncCard() {
+    var st = (window.SS && window.SS.status) ? window.SS.status() : null;
+    if (!st) return '<div class="card"><div class="cardhead"><h3>' + A('حالة المزامنة', 'Sync status') + '</h3>' + badge(A('مش متاحة', 'not available'), 'warn') + '</div><p class="hint">' + A('موديول المزامنة مش محمّل في النسخة دي.', 'The sync module is not loaded in this build.') + '</p></div>';
+    var online = st.online !== false && navigator.onLine !== false;
+    var lastP = st.lastPush ? SM.dtF(st.lastPush) : A('لسه', 'never');
+    var lastL = st.lastPull ? SM.dtF(st.lastPull) : A('لسه', 'never');
+    return '<div class="card"><div class="cardhead"><h3>' + A('حالة المزامنة', 'Sync status') + '</h3>' +
+      (st.enabled ? (online ? badge(A('متصل', 'online'), 'ok') : badge(A('من غير نت', 'offline'), 'bad')) : badge(A('المزامنة مقفولة', 'sync off'), 'warn')) + '</div>' +
+      '<p class="hint">' + A('المزامنة بتشتغل في الخلفية. لو في تغييرات مستنية أو آخر مرة كانت من زمان، اضغط مزامنة دلوقتي.', 'Sync runs in the background. If changes are waiting or the last run is old, sync now.') + '</p>' +
+      '<div class="kpis">' + kpi(A('مستني يطلع', 'Waiting to push'), num(st.pending || 0), st.pending ? A('فيه تغييرات', 'changes pending') : A('كله طالع', 'all pushed')) +
+      kpi(A('آخر رفع', 'Last push'), lastP, '') + kpi(A('آخر سحب', 'Last pull'), lastL, '') +
+      kpi(A('الجهاز', 'Device'), '<span class="ltr">' + esc(st.device || '-') + '</span>', '') + '</div>' +
+      (st.error ? '<p class="hint"><b class="neg">' + esc(st.error) + '</b></p>' : '') +
+      '<div class="inrow"><button class="btn pri" data-x3="syncnow">' + A('زامن دلوقتي', 'Sync now') + '</button></div></div>';
+  }
+  function syncNow() {
+    if (!(window.SS && window.SS.flush)) { toast(A('المزامنة مش متاحة', 'Sync is not available'), 'warn'); return; }
+    if (!window.SS.status().enabled) { toast(A('المزامنة مقفولة من الإعدادات', 'Sync is turned off in settings'), 'warn'); return; }
+    toast(A('بزامن…', 'Syncing…'), 'ok');
+    Promise.resolve(window.SS.flush()).then(function () { return window.SS.pull ? window.SS.pull() : null; })
+      .then(function () { toast(A('خلصت المزامنة', 'Sync finished'), 'ok'); rerender(); })
+      .catch(function () { toast(A('المزامنة فشلت', 'Sync failed'), 'bad'); });
+  }
+
+  /* ================= 85: a dated backup kept every day ================= */
+  var BK_PRE = 'sahly-bk-';
+  function bkKeys() { var out = [], i, k; for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k.indexOf(BK_PRE) === 0) out.push(k); } return out.sort().reverse(); }
+  function bkSaveDaily() {
+    try {
+      var d = new Date();
+      var key = BK_PRE + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      if (localStorage.getItem(key)) return;
+      var ks = bkKeys();
+      while (ks.length >= 3) { localStorage.removeItem(ks.pop()); ks = bkKeys(); }
+      localStorage.setItem(key, JSON.stringify({ ts: Date.now(), db: DB() }));
+    } catch (e) {}
+  }
+  function bkCard() {
+    var ks = bkKeys();
+    var rows = ks.map(function (k) {
+      var raw = localStorage.getItem(k) || '', size = Math.round(raw.length / 1024);
+      var at = k.replace(BK_PRE, '');
+      return ['<b class="ltr">' + esc(at) + '</b>', num(size) + ' KB',
+        '<button class="btn ghost sm" data-x3="bkdl" data-id="' + esc(k) + '">' + ic('download') + A('نزّل', 'Download') + '</button> ' +
+        '<button class="btn ghost sm" data-x3="bkrestore" data-id="' + esc(k) + '">' + A('رجّع', 'Restore') + '</button> ' +
+        '<button class="btn ghost sm" data-x3="bkdel" data-id="' + esc(k) + '">' + ic('trash') + '</button>'];
+    });
+    return '<div class="card"><div class="cardhead"><h3>' + A('نسخة احتياطية يومية', 'Daily backup') + '</h3>' + badge(num(ks.length) + ' ' + A('نسخة', 'copies'), ks.length ? 'ok' : 'warn') + '</div>' +
+      '<p class="hint">' + A('السيستم بيحفظ نسخة من تلقاء نفسه أول ما تفتحه كل يوم، وبيحتفظ بآخر ٣. تنزّل أي واحدة على جهازك أو ترجعها.', 'The app saves a copy by itself the first time it opens each day and keeps the last three. Download any of them or restore one.') + '</p>' +
+      '<div class="inrow"><button class="btn pri" data-x3="bknew">' + A('خد نسخة دلوقتي', 'Back up now') + '</button></div>' +
+      table([{ h: A('التاريخ', 'Date') }, { h: A('الحجم', 'Size'), c: 'n' }, { h: '', c: 'act' }], rows, { empty: A('مفيش نسخ محفوظة', 'No backups yet') }) + '</div>';
+  }
+  function bkNew() {
+    try { localStorage.removeItem(BK_PRE + new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')); } catch (e) {}
+    bkSaveDaily(); toast(A('اتحفظت نسخة', 'Backup saved'), 'ok'); rerender();
+  }
+  function bkDl(k) {
+    var raw = localStorage.getItem(k); if (!raw) return;
+    SM.download('sahly-' + k.replace(BK_PRE, '') + '.json', raw, 'application/json');
+  }
+  function bkRestore(k) {
+    var raw = localStorage.getItem(k); if (!raw) return;
+    try {
+      var d = JSON.parse(raw).db;
+      if (!d || !d.products || !d.sales) throw 0;
+      SM.replace(d); toast(A('اترجع النسخة', 'Backup restored'), 'ok'); rerender();
+    } catch (e) { toast(A('النسخة مش سليمة', 'That backup is not valid'), 'bad'); }
+  }
+  function bkDel(k) { try { localStorage.removeItem(k); } catch (e) {} rerender(); }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard() + groupsCard(); };
@@ -1831,7 +1902,7 @@
   var oldSales2 = V.sales.render;
   V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard() + excCard() + nrCard(); };
   var oldSet3 = V.settings.render;
-  V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard(); };
+  V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard() + syncCard() + bkCard(); };
   var oldInv3 = V.inventory.render;
   V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard() + moveCard(); };
   var oldOffers = V.offers.render;
@@ -1881,6 +1952,11 @@
     if (act === 'cgsave') { cgSave(id); e.preventDefault(); return; }
     if (act === 'mvpick') { var ms = document.getElementById('mv_p'); if (ms) MOVSEL = ms.value; rerender(); e.preventDefault(); return; }
     if (act === 'snsave') { snSave(id); e.preventDefault(); return; }
+    if (act === 'syncnow') { syncNow(); e.preventDefault(); return; }
+    if (act === 'bknew') { bkNew(); e.preventDefault(); return; }
+    if (act === 'bkdl') { bkDl(id); e.preventDefault(); return; }
+    if (act === 'bkrestore') { bkRestore(id); e.preventDefault(); return; }
+    if (act === 'bkdel') { bkDel(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1917,8 +1993,9 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
   setTimeout(logLogin, 1500);
+  setTimeout(bkSaveDaily, 2500);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 26, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 27, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

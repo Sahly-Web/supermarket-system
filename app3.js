@@ -2849,14 +2849,14 @@
   }
   function lblSizeMM() { var q = String(DB().settings.lblSize || '50x30').split('x'); return [parseFloat(q[0]) || 50, parseFloat(q[1]) || 30]; }
   function myLabel(p, w, h, D) {
-    var small = w <= 40, bh = Math.max(6, Math.round(h * (small ? 0.36 : 0.4)));
+    var small = w <= 40, bh = Math.max(5, Math.round(h * (D.qr ? 0.26 : (small ? 0.36 : 0.4))));
     var px = D.fs === 's' ? 10 : (D.fs === 'l' ? 16 : 12);
     return '<div class="lbl' + (small ? ' sm' : '') + (w >= 100 ? ' xl' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm">' +
       (D.name ? '<div class="ln" style="font-size:' + px + 'px">' + pname(p) + '</div>' : '') +
       (D.bar ? SM.bcSVG(p.code, bh) : '') +
       (D.code ? '<div class="lc cd" style="font-size:' + Math.max(7, px - 3) + 'px">' + esc(p.code) + '</div>' : '') +
       (D.price ? '<div class="lp" style="font-size:' + (px + 4) + 'px">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + A('كجم', 'kg') + '</small>' : '') + '</div>' : '') +
-      (D.qr ? '<div class="lblqr">' + qrSVG(appUrl('item', p.code), Math.max(22, Math.round(h * 0.42))) + '</div>' : '') +
+      (D.qr ? '<div class="lblqr">' + qrSVG(appUrl('item', p.code), Math.max(30, Math.round(h * 0.9))) + '</div>' : '') +
       '</div>';
   }
   function lblDesignCard() {
@@ -3070,7 +3070,7 @@
   });
   setTimeout(function () { try { qrStyles(); deepLink(); } catch (e) {} }, 700);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 43, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 44, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

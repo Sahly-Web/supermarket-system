@@ -607,3 +607,130 @@
     try { X.rerender(); } catch (e) {}
   }, 2600);
 })();
+
+/* ================= app4 part 6: ideas 140 (gift card), 142 (deposit), 143 (instalments) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 6: no __SMX3'); return; }
+  var SM = X.SM, V = X.V, esc = X.esc, money = X.money, num = X.num, toast = X.toast, rerender = X.rerender,
+      A = X3.A, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 55;
+
+  function list(k) { var d = DB(); d[k] = d[k] || []; return d[k]; }
+  function custs() { return (DB().customers || []).map(function (c) { return c.name || c.nm || c.id; }); }
+
+  /* ---------- 140: gift cards ---------- */
+  function giftCard() {
+    var g = list('giftcards');
+    var rows = g.slice().reverse().slice(0, 8).map(function (c) {
+      return '<tr><td class="ltr">' + esc(c.code) + '</td><td>' + money(c.amt) + '</td><td><b>' + money(c.left) + '</b></td><td>' + esc(c.note || '') + '</td></tr>';
+    }).join('');
+    var left = SM.r2(g.reduce(function (a, c) { return a + (c.left || 0); }, 0));
+    return '<div class="card"><div class="cardhead"><h3>' + A('كارت هدية', 'Gift card') + '</h3><span class="bdg">' + money(left) + '</span></div>' +
+      '<p class="hint">' + A('كارت برصيد لعميل أو كهدية. الكود بيتصرف منه في الكاشير.', 'A card with a balance; the code is spent at the till.') + '</p>' +
+      '<div class="inrow"><label>' + A('المبلغ', 'Amount') + '<input class="inp" id="x3gcAmt" type="number" step="0.5" style="width:100px"></label>' +
+      '<label>' + A('ملاحظة', 'Note') + '<input class="inp" id="x3gcNote" placeholder="' + A('هدية / اسم العميل', 'gift / customer') + '"></label>' +
+      '<button class="btn pri" data-x3gc="issue">' + A('أصدر كارت', 'Issue card') + '</button></div>' +
+      '<div class="inrow" style="margin-top:6px"><label>' + A('تصريف من كارت', 'Spend from a card') + '<input class="inp ltr" id="x3gcCode" placeholder="GC-1001"></label>' +
+      '<label>' + A('المبلغ', 'Amount') + '<input class="inp" id="x3gcUse" type="number" step="0.5" style="width:100px"></label>' +
+      '<button class="btn ghost" data-x3gc="use">' + A('اخصم', 'Deduct') + '</button></div>' +
+      (rows ? '<table class="tb" style="width:100%;margin-top:8px"><thead><tr><th>' + A('الكود', 'Code') + '</th><th>' + A('الرصيد الأصلي', 'Issued') + '</th><th>' + A('الباقي', 'Left') + '</th><th>' + A('ملاحظة', 'Note') + '</th></tr></thead><tbody>' + rows + '</tbody></table>' : '') +
+      '</div>';
+  }
+
+  /* ---------- 142: deposit on an order ---------- */
+  function depCard() {
+    var ds = list('deposits');
+    var rows = ds.slice().reverse().slice(0, 8).map(function (d) {
+      var rest = SM.r2((d.total || 0) - (d.paid || 0));
+      return '<tr><td>' + esc(d.cust) + '</td><td>' + esc(d.what || '') + '</td><td>' + money(d.total) + '</td><td>' + money(d.paid) + '</td><td>' +
+        (rest > 0 ? '<b>' + money(rest) + '</b> <button class="btn ghost sm" data-x3dep="' + esc(d.id) + '">' + A('تحصيل الباقي', 'Collect rest') + '</button>'
+          : '<span class="bdg ok">' + A('خلص', 'settled') + '</span>') + '</td></tr>';
+    }).join('');
+    return '<div class="card"><div class="cardhead"><h3>' + A('عربون على الطلب', 'Deposit on an order') + '</h3></div>' +
+      '<p class="hint">' + A('العميل بيدفع عربون ويحجز طلب، والباقي وقت الاستلام.', 'The customer pays a deposit now and the rest on pickup.') + '</p>' +
+      '<div class="inrow"><label>' + A('العميل', 'Customer') + '<input class="inp" id="x3dpCust" placeholder="' + A('اسم العميل', 'customer name') + '"></label>' +
+      '<label>' + A('الطلب', 'Order') + '<input class="inp" id="x3dpWhat" placeholder="' + A('مثال: 2 كرتونة مياه', 'e.g. 2 water boxes') + '"></label>' +
+      '<label>' + A('الإجمالي', 'Total') + '<input class="inp" id="x3dpTotal" type="number" step="0.5" style="width:100px"></label>' +
+      '<label>' + A('العربون', 'Deposit') + '<input class="inp" id="x3dpPaid" type="number" step="0.5" style="width:100px"></label>' +
+      '<button class="btn pri" data-x3dep="add">' + A('سجّل عربون', 'Record deposit') + '</button></div>' +
+      (rows ? '<table class="tb" style="width:100%;margin-top:8px"><thead><tr><th>' + A('العميل', 'Customer') + '</th><th>' + A('الطلب', 'Order') + '</th><th>' + A('الإجمالي', 'Total') + '</th><th>' + A('مدفوع', 'Paid') + '</th><th>' + A('الباقي', 'Due') + '</th></tr></thead><tbody>' + rows + '</tbody></table>' : '') +
+      '</div>';
+  }
+
+  /* ---------- 143: instalments ---------- */
+  function instCard() {
+    var is = list('instalments');
+    var rows = is.slice().reverse().slice(0, 8).map(function (p) {
+      var n = p.count || 1, paidN = Math.round((p.paid || 0) / (p.total / n || 1));
+      var rest = SM.r2((p.total || 0) - (p.paid || 0));
+      return '<tr><td>' + esc(p.cust) + '</td><td>' + money(p.total) + '</td><td>' + num(paidN) + ' / ' + num(n) + '</td><td><b>' + money(rest) + '</b></td><td>' +
+        (rest > 0 ? '<button class="btn ghost sm" data-x3inst="' + esc(p.id) + '">' + A('دفعة', 'Pay one') + '</button>' : '<span class="bdg ok">' + A('خلص', 'settled') + '</span>') + '</td></tr>';
+    }).join('');
+    return '<div class="card"><div class="cardhead"><h3>' + A('تقسيط على دفعات', 'Instalments') + '</h3></div>' +
+      '<p class="hint">' + A('مبلغ على العميل يتقسم دفعات، وتتابع الباقي.', 'Split what a customer owes into payments and track the rest.') + '</p>' +
+      '<div class="inrow"><label>' + A('العميل', 'Customer') + '<input class="inp" id="x3inCust"></label>' +
+      '<label>' + A('المبلغ', 'Total') + '<input class="inp" id="x3inTotal" type="number" step="1" style="width:110px"></label>' +
+      '<label>' + A('عدد الدفعات', 'Payments') + '<input class="inp" id="x3inCount" type="number" step="1" value="4" style="width:90px"></label>' +
+      '<button class="btn pri" data-x3inst="add">' + A('ابدأ تقسيط', 'Start plan') + '</button></div>' +
+      (rows ? '<table class="tb" style="width:100%;margin-top:8px"><thead><tr><th>' + A('العميل', 'Customer') + '</th><th>' + A('المبلغ', 'Total') + '</th><th>' + A('دفعات', 'Paid') + '</th><th>' + A('الباقي', 'Left') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '') +
+      '</div>';
+  }
+
+  var oc = V.customers.render;
+  V.customers.render = function () { return oc.apply(this, arguments) + giftCard() + depCard() + instCard(); };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3gc],[data-x3dep],[data-x3inst]') : null; if (!b) return;
+    e.preventDefault();
+    var gc = b.getAttribute('data-x3gc'), dp = b.getAttribute('data-x3dep'), it = b.getAttribute('data-x3inst');
+    var d = DB();
+    if (gc === 'issue') {
+      var amt = +((document.getElementById('x3gcAmt') || {}).value || 0);
+      if (!(amt > 0)) { toast(A('اكتب مبلغ', 'Enter an amount'), 'warn'); return; }
+      var g = list('giftcards');
+      var code = 'GC-' + (1000 + g.length + 1);
+      g.push({ id: SM.id('gc', 'gc'), code: code, amt: SM.r2(amt), left: SM.r2(amt), ts: Date.now(), note: ((document.getElementById('x3gcNote') || {}).value || '').trim() });
+      SM.save(); toast(A('الكارت اتصلح: ', 'Card issued: ') + code, 'ok'); rerender();
+    }
+    if (gc === 'use') {
+      var codeIn = ((document.getElementById('x3gcCode') || {}).value || '').trim().toUpperCase();
+      var use = +((document.getElementById('x3gcUse') || {}).value || 0);
+      var card = (d.giftcards || []).filter(function (c) { return String(c.code).toUpperCase() === codeIn; })[0];
+      if (!card) { toast(A('مفيش كارت بالكود ده', 'No card with that code'), 'warn'); return; }
+      if (!(use > 0) || use > card.left) { toast(A('المبلغ أكبر من رصيد الكارت', 'Amount is more than the card balance'), 'warn'); return; }
+      card.left = SM.r2(card.left - use); card.lastUse = Date.now();
+      SM.save(); toast(A('اتخصم ', 'Deducted ') + money(use), 'ok'); rerender();
+    }
+    if (dp === 'add') {
+      var c1 = ((document.getElementById('x3dpCust') || {}).value || '').trim();
+      var w1 = ((document.getElementById('x3dpWhat') || {}).value || '').trim();
+      var t1 = +((document.getElementById('x3dpTotal') || {}).value || 0);
+      var p1 = +((document.getElementById('x3dpPaid') || {}).value || 0);
+      if (!c1 || !(t1 > 0) || !(p1 > 0)) { toast(A('اكتب العميل والإجمالي والعربون', 'Enter customer, total and deposit'), 'warn'); return; }
+      list('deposits').push({ id: SM.id('dp', 'dp'), cust: c1, what: w1, total: SM.r2(t1), paid: SM.r2(p1), ts: Date.now() });
+      SM.save(); toast(A('العربون اتسجل', 'Deposit recorded'), 'ok'); rerender();
+    }
+    if (dp && dp !== 'add') {
+      var dd = (d.deposits || []).filter(function (x) { return x.id === dp; })[0];
+      if (dd) { dd.paid = dd.total; dd.doneAt = Date.now(); SM.save(); toast(A('اتحصّل الباقي', 'Rest collected'), 'ok'); rerender(); }
+    }
+    if (it === 'add') {
+      var c2 = ((document.getElementById('x3inCust') || {}).value || '').trim();
+      var t2 = +((document.getElementById('x3inTotal') || {}).value || 0);
+      var n2 = +((document.getElementById('x3inCount') || {}).value || 1);
+      if (!c2 || !(t2 > 0) || !(n2 > 0)) { toast(A('اكتب العميل والمبلغ وعدد الدفعات', 'Enter customer, amount and count'), 'warn'); return; }
+      list('instalments').push({ id: SM.id('in', 'in'), cust: c2, total: SM.r2(t2), count: Math.round(n2), paid: 0, ts: Date.now() });
+      SM.save(); toast(A('التقسيط اتسجل', 'Plan started'), 'ok'); rerender();
+    }
+    if (it && it !== 'add') {
+      var pp = (d.instalments || []).filter(function (x) { return x.id === it; })[0];
+      if (pp) {
+        var step = SM.r2(pp.total / (pp.count || 1));
+        pp.paid = SM.r2(Math.min(pp.total, (pp.paid || 0) + step));
+        SM.save(); toast(A('اتسجلت دفعة ', 'Payment recorded ') + money(step), 'ok'); rerender();
+      }
+    }
+  });
+})();

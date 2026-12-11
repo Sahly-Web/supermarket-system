@@ -1300,7 +1300,7 @@
   var oldStaff3 = V.staff.render;
   V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard(); };
   var oldShifts3 = V.shifts.render;
-  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard(); };
+  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard() + rosterCard(); };
 
   /* ================= 129 + 131: return policy on the receipt, no-receipt returns ================= */
   function retCfg() {
@@ -1617,9 +1617,108 @@
         rows.map(function (r) { return [esc(L(r.st.name)), money(r.tot), num(r.n), money(r.avg), money(r.disc), money(r.ret), num(r.voids)]; }), { empty: A('مفيش موظفين', 'No staff') }) + '</div>';
   }
 
+  /* ================= 138: weekly shift roster ================= */
+  var DOW = [['الأحد', 'Sun'], ['الاتنين', 'Mon'], ['التلاتا', 'Tue'], ['الأربعا', 'Wed'], ['الخميس', 'Thu'], ['الجمعة', 'Fri'], ['السبت', 'Sat']];
+  function rosCfg() { var st = DB().settings; if (!st.roster) st.roster = {}; return st.roster; }
+  function rosterCard() {
+    var R = rosCfg(), staff = (DB().staff || []).filter(function (x) { return x.active !== false; });
+    var rows = staff.map(function (st) {
+      var days = R[st.id] || [];
+      var cells = [esc(L(st.name))];
+      DOW.forEach(function (d, i) {
+        cells.push('<input type="checkbox" data-x3r="' + esc(st.id) + '" data-day="' + i + '" ' + (days.indexOf(i) >= 0 ? 'checked' : '') + ' aria-label="' + esc(A(d[0], d[1])) + '">');
+      });
+      return cells;
+    });
+    var cols = [{ h: A('الموظف', 'Staff') }].concat(DOW.map(function (d) { return { h: A(d[0], d[1]) }; }));
+    return '<div class="card"><div class="cardhead"><h3>' + A('جدول الورديات الأسبوعي', 'Weekly shift roster') + '</h3>' + badge(A('علم على الأيام', 'tick the days'), 'ok') + '</div>' +
+      '<p class="hint">' + A('علم على الأيام اللي كل موظف شغال فيها، احفظ، واطبع الجدول يعلق في المحل.', 'Tick the days each person works, save, and print the sheet for the shop wall.') + '</p>' +
+      '<div class="inrow"><button class="btn pri" data-x3="rosave">' + t('save') + '</button><button class="btn ghost" data-x3="roprint">' + A('اطبع الجدول', 'Print roster') + '</button></div>' +
+      table(cols, rows, { empty: A('مفيش موظفين', 'No staff'), stack: false }) + '</div>';
+  }
+  function rosSave() {
+    var R = rosCfg(), seen = {};
+    [].slice.call(document.querySelectorAll('[data-x3r]')).forEach(function (cb) {
+      var id = cb.getAttribute('data-x3r'), d = +cb.getAttribute('data-day');
+      if (!seen[id]) { seen[id] = true; R[id] = []; }
+      if (cb.checked) R[id].push(d);
+    });
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function rosPrint() {
+    var R = rosCfg(), staff = (DB().staff || []).filter(function (x) { return x.active !== false; });
+    X.pfOpen(A('جدول الورديات', 'Shift roster'), function () {
+      return '<h2 style="margin:0 0 4px">' + esc(A('جدول الورديات الأسبوعي', 'Weekly shift roster')) + '</h2>' +
+        '<div style="color:#555;font-size:12px;margin-bottom:10px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:start;border-bottom:1px solid #ccc;padding:4px">' + esc(A('الموظف', 'Staff')) + '</th>' +
+        DOW.map(function (d) { return '<th style="border-bottom:1px solid #ccc;padding:4px">' + esc(A(d[0], d[1])) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        staff.map(function (st) {
+          var days = R[st.id] || [];
+          return '<tr><td style="border-bottom:1px solid #eee;padding:4px">' + esc(L(st.name)) + '</td>' +
+            DOW.map(function (d, i) { return '<td style="border-bottom:1px solid #eee;padding:4px;text-align:center">' + (days.indexOf(i) >= 0 ? '✓' : '') + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>' +
+        '<div style="margin-top:16px;font-size:12px">' + esc(A('توقيع المدير', 'Manager')) + ': ______________</div>';
+    });
+  }
+
+  /* ================= 60: birthday greeting ================= */
+  function bdayCard() {
+    var m = new Date().getMonth() + 1;
+    var cs = (DB().customers || []).slice();
+    var thisM = cs.filter(function (c) { return c.bday && parseInt(String(c.bday).split('-')[0], 10) === m; });
+    var withPhone = thisM.filter(function (c) { return c.phone; }).length;
+    return '<div class="card"><div class="cardhead"><h3>' + A('تهنئة عيد ميلاد', 'Birthday greeting') + '</h3>' + badge(num(thisM.length) + ' ' + A('الشهر ده', 'this month'), thisM.length ? 'ok' : 'warn') + '</div>' +
+      '<p class="hint">' + A('اكتب تاريخ الميلاد (شهر-يوم) لكل عميل، والشهر ده يظهرلك مين عيد ميلاده وتبعتله رسالة واتساب جاهزة.', 'Enter each customer birthday as month-day; this month\'s list appears with a ready WhatsApp greeting.') + '</p>' +
+      table([{ h: A('العميل', 'Customer') }, { h: A('الموبايل', 'Phone') }, { h: A('عيد الميلاد', 'Birthday') }, { h: '', c: 'act' }],
+        cs.slice(0, 40).map(function (c) {
+          return [esc(L(c.name)), '<span class="ltr">' + esc(c.phone || '-') + '</span>',
+            '<input class="qty ltr" maxlength="5" placeholder="MM-DD" value="' + esc(c.bday || '') + '" data-x3b="' + esc(c.id) + '">',
+            '<button class="btn ghost sm" data-x3="bdsave" data-id="' + esc(c.id) + '">' + t('save') + '</button>' + (c.phone ? ' <button class="btn ghost sm" data-x3="bdwa" data-id="' + esc(c.id) + '">' + A('واتساب', 'WhatsApp') + '</button>' : '')];
+        }), { empty: A('مفيش عملاء', 'No customers') }) +
+      '<p class="hint">' + A('الشهر ده', 'This month') + ': <b>' + num(thisM.length) + '</b> ' + A('عميل', 'customers') + ' · ' + num(withPhone) + ' ' + A('بموبايل', 'with a phone') + '</p></div>';
+  }
+  function bdSave(id) {
+    var c = SM.find('customers', id), el = document.querySelector('[data-x3b="' + id + '"]');
+    if (!c || !el) return;
+    var v = (el.value || '').trim().replace(/[^0-9-]/g, '');
+    var m = v.match(/^(\d{1,2})-(\d{1,2})$/);
+    if (v && (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31)) { toast(A('اكتب التاريخ شهر-يوم مثال 11-11', 'Use month-day, e.g. 11-11'), 'warn'); return; }
+    c.bday = v; SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function bdWa(id) {
+    var c = SM.find('customers', id);
+    if (!c || !c.phone) { toast(A('مفيش موبايل', 'No phone'), 'warn'); return; }
+    var txt = A('كل سنة وأنت طيب يا ' + L(c.name) + '! من ' + L(DB().settings.name) + ' — خصم ١٠٪ على زيارتك الجاية بمناسبة عيد ميلادك.',
+      'Happy birthday ' + L(c.name) + '! From ' + L(DB().settings.name) + ' — 10% off your next visit.');
+    window.open(X.waHref(txt, c.phone), '_blank');
+  }
+
+  /* ================= 46: supplier rating ================= */
+  function supRateCard() {
+    var rows = (DB().suppliers || []).map(function (sp) {
+      var pos = (DB().pos || []).filter(function (o) { return o.sup === sp.id; });
+      var rec = pos.filter(function (o) { return o.status === 'received' || o.recvAt; });
+      var short = rec.filter(function (o) { return o.partial; }).length;
+      var delays = rec.filter(function (o) { return o.eta && o.recvAt; }).map(function (o) { return (o.recvAt - new Date(o.eta + 'T23:59:59').getTime()) / 86400e3; });
+      var avg = delays.length ? delays.reduce(function (a, b) { return a + b; }, 0) / delays.length : null;
+      var shortPct = rec.length ? Math.round(short / rec.length * 100) : 0;
+      return { sp: sp, n: pos.length, rec: rec.length, short: short, shortPct: shortPct, avg: avg };
+    }).filter(function (r) { return r.n > 0; }).sort(function (a, b) { return (b.shortPct + (b.avg || 0) * 5) - (a.shortPct + (a.avg || 0) * 5); });
+    return '<div class="card"><div class="cardhead"><h3>' + A('تقييم المورد', 'Supplier rating') + '</h3>' + badge(rows.length ? num(rows.length) + ' ' + A('مورد', 'suppliers') : A('مفيش', 'none'), 'ok') + '</div>' +
+      '<p class="hint">' + A('نسبة الطلبات اللي وصلت ناقصة، ومتوسط التأخير عن يوم الاستلام المتوقع. اللي فوق أول واحد محتاج كلام.', 'How often an order arrives short, and the average delay past the expected day. The worst is at the top.') + '</p>' +
+      table([{ h: A('المورد', 'Supplier') }, { h: A('أوامر', 'Orders'), c: 'n' }, { h: A('مستلم', 'Received'), c: 'n' }, { h: A('ناقص', 'Short'), c: 'n' }, { h: A('نسبة النقص', 'Short %'), c: 'n' }, { h: A('متوسط التأخير', 'Avg delay'), c: 'n' }, { h: A('التقييم', 'Rating') }],
+        rows.map(function (r) {
+          var score = r.shortPct + (r.avg && r.avg > 0 ? r.avg * 5 : 0);
+          var rt = score < 15 ? badge(A('ممتاز', 'good'), 'ok') : (score < 40 ? badge(A('متوسط', 'fair'), 'warn') : badge(A('محتاج متابعة', 'needs work'), 'bad'));
+          return [esc(supNameOf2(r.sp.id)), num(r.n), num(r.rec), num(r.short), num(r.shortPct) + '%', r.avg == null ? '-' : num(Math.round(r.avg * 10) / 10) + ' ' + A('يوم', 'days'), rt];
+        }), { empty: A('مفيش أوامر شراء', 'No purchase orders') }) + '</div>';
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
-  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard(); };
+  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard(); };
+  var oldSup3 = V.suppliers.render;
+  V.suppliers.render = function () { return oldSup3.apply(this, arguments) + supRateCard(); };
   var oldSales2 = V.sales.render;
   V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard() + excCard() + nrCard(); };
   var oldSet3 = V.settings.render;
@@ -1664,6 +1763,10 @@
     if (act === 'tgtsave') { tgtSave(); e.preventDefault(); return; }
     if (act === 'attsave') { attSave(); e.preventDefault(); return; }
     if (act === 'pfpick') { var ps = document.getElementById('pf_s'); if (ps) PFSEL = ps.value; rerender(); e.preventDefault(); return; }
+    if (act === 'rosave') { rosSave(); e.preventDefault(); return; }
+    if (act === 'roprint') { rosPrint(); e.preventDefault(); return; }
+    if (act === 'bdsave') { bdSave(id); e.preventDefault(); return; }
+    if (act === 'bdwa') { bdWa(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1700,7 +1803,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 23, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 24, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

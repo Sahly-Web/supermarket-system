@@ -2856,6 +2856,7 @@
       (D.bar ? SM.bcSVG(p.code, bh) : '') +
       (D.code ? '<div class="lc cd" style="font-size:' + Math.max(7, px - 3) + 'px">' + esc(p.code) + '</div>' : '') +
       (D.price ? '<div class="lp" style="font-size:' + (px + 4) + 'px">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + A('كجم', 'kg') + '</small>' : '') + '</div>' : '') +
+      (D.qr ? '<div class="lblqr">' + qrSVG(appUrl('item', p.code), Math.max(18, Math.round(h * 0.42))) + '</div>' : '') +
       '</div>';
   }
   function lblDesignCard() {
@@ -2863,7 +2864,7 @@
     return '<div class="card"><div class="cardhead"><h3>' + A('مصمم الملصق', 'Label designer') + '</h3>' + badge(sz[0] + ' × ' + sz[1] + ' mm', 'ok') + '</div>' +
       '<p class="hint">' + A('اختار الحقول وحجم الخط، شوف المعاينة، وبعدين اطبع المحدد بالتصميم ده.', 'Pick the fields and the font size, check the preview, then print the selected items with this design.') + '</p>' +
       '<div class="inrow"><label class="fld"><span>' + A('حجم الخط', 'Font size') + '</span><select id="x3ld_fs">' + X.opts([['s', A('صغير', 'Small')], ['m', A('عادي', 'Normal')], ['l', A('كبير', 'Large')]], D.fs) + '</select></label></div>' +
-      '<div class="inrow">' + [['name', A('اسم الصنف', 'Item name')], ['price', A('السعر', 'Price')], ['bar', A('رسم الباركود', 'Barcode bars')], ['code', A('رقم الباركود', 'Barcode number')]].map(function (f) {
+      '<div class="inrow">' + [['name', A('اسم الصنف', 'Item name')], ['price', A('السعر', 'Price')], ['bar', A('رسم الباركود', 'Barcode bars')], ['code', A('رقم الباركود', 'Barcode number')], ['qr', A('كود QR للصنف', 'QR to the item page')]].map(function (f) {
         return '<label style="display:inline-flex;align-items:center;gap:6px;margin:4px 10px"><input type="checkbox" data-x3ldf="' + f[0] + '"' + (D[f[0]] ? ' checked' : '') + '> ' + f[1] + '</label>';
       }).join('') + '</div>' +
       '<div class="lblprev" id="x3ldprev">' + (p0 ? '<div class="lblframe">' + myLabel(p0, sz[0], sz[1], D) + '</div>' : '') + '</div>' +
@@ -2971,7 +2972,102 @@
     if (box && p0) box.innerHTML = '<div class="lblframe">' + myLabel(p0, sz[0], sz[1], D) + '</div>';
   });
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 40, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 149 + 148: QR codes on the invoice and on the shelf label ================= */
+
+  function qrSVG(text, px) {
+    if (!window.QR) return '';
+    var r = window.QR.make(text), n = r.size, quiet = 2, dim = n + quiet * 2, d = '', i, j;
+    for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (r.m[i][j]) d += 'M' + (j + quiet) + ' ' + (i + quiet) + 'h1v1h-1z';
+    return '<svg class="x3qr" viewBox="0 0 ' + dim + ' ' + dim + '" width="' + (px || 96) + '" height="' + (px || 96) + '" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="' + dim + '" height="' + dim + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+  function appUrl(param, val) { return location.origin + location.pathname + '?' + param + '=' + encodeURIComponent(val); }
+  function qrSet() { var s = DB().settings; s.qr = s.qr || { inv: true }; if (s.qr.inv == null) s.qr.inv = true; return s.qr; }
+  function injectInvQR() {
+    var doc = document.getElementById('pfDoc'); if (!doc) return;
+    if (doc.querySelector('#x3qrbox')) return;
+    var el = doc.querySelector('.dno b.ltr'); if (!el) return;
+    var no = (el.textContent || '').trim();
+    var sale = (DB().sales || []).filter(function (s) { return s.no === no; })[0];
+    if (!sale || !qrSet().inv) return;
+    var box = document.createElement('div'); box.id = 'x3qrbox'; box.className = 'x3qrbox';
+    box.innerHTML = qrSVG(appUrl('inv', no), 84) + '<div class="x3qrcap">' + A('امسح الكود تفتح نسخة رقمية من الفاتورة', 'Scan for the digital copy of this invoice') + '<div class="ltr sub">' + esc(no) + '</div></div>';
+    doc.appendChild(box);
+  }
+  var moQr = new MutationObserver(function () { if (document.getElementById('pfDoc')) injectInvQR(); });
+  moQr.observe(document.body, { childList: true, subtree: true });
+  var oldPf41 = X.pfOpen;
+  X.pfOpen = function () { var r = oldPf41.apply(X, arguments); setTimeout(injectInvQR, 40); return r; };
+  function qrStyles() {
+    var css = '#x3qrbox{display:flex;gap:10px;align-items:center;justify-content:flex-start;margin-top:10px;padding-top:8px;border-top:1px dashed #bbb}'
+      + '#x3qrbox .x3qrcap{font-size:11px;line-height:1.5}'
+      + '.x3qr{display:block;background:#fff}'
+      + '#x3pub{position:fixed;inset:0;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}'
+      + '#x3pub .x3pubcard{background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:18px;color:#12213a}'
+      + '#x3pub .x3pubcard h3{margin:0 0 4px}#x3pub .x3pubcard table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px}'
+      + '#x3pub .x3pubcard th,#x3pub .x3pubcard td{border-bottom:1px solid #e6e9ef;padding:4px 6px;text-align:start}'
+      + '#x3pub .x3pubcard .pubtot{display:flex;justify-content:space-between;font-weight:700;margin-top:6px}';
+    var st = document.createElement('style'); st.id = 'x3qrcss'; st.textContent = css;
+    if (!document.getElementById('x3qrcss')) document.head.appendChild(st);
+  }
+  function pubHead(title) {
+    var sh = DB().settings || {};
+    return '<div style="display:flex;justify-content:space-between;align-items:start;gap:10px;border-bottom:2px solid #12213a;padding-bottom:8px"><div><b style="font-size:17px">' + esc(L(sh.name) || '') + '</b><div class="sub">' + esc(L(sh.addr) || '') + '</div><div class="sub ltr">' + esc(sh.phone || '') + '</div></div><div style="text-align:end"><b>' + title + '</b></div></div>';
+  }
+  function invPublic(s) {
+    var rows = s.lines.map(function (l) { return '<tr><td>' + esc(L(l.name)) + '</td><td>' + qtyS(l.qty) + '</td><td>' + money(l.price) + '</td><td>' + money(l.amt != null ? l.amt : l.net) + '</td></tr>'; }).join('');
+    return pubHead(A('فاتورة رقمية', 'Digital invoice')) + '<h3 class="ltr" style="margin:8px 0 2px">' + esc(s.no) + '</h3><div class="sub">' + SM.dtF(s.ts) + '</div>' +
+      '<table><thead><tr><th>' + A('الصنف', 'Item') + '</th><th>' + A('كمية', 'Qty') + '</th><th>' + A('سعر', 'Price') + '</th><th>' + A('إجمالي', 'Amount') + '</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="pubtot"><span>' + A('الإجمالي', 'Total') + '</span><span>' + money(s.total) + '</span></div>' +
+      '<div class="sub" style="margin-top:8px">' + A('نسخة رقمية من الفاتورة، بتتفتح على أي جهاز عليه بيانات المحل.', 'Digital copy of the invoice, shown on any device that holds the shop data.') + '</div>';
+  }
+  function itemPublic(p) {
+    var st = SM.stock(p.id), sh = DB().settings || {};
+    return pubHead(A('صفحة الصنف', 'Item page')) + '<h3 style="margin:8px 0 2px">' + esc(L(p.name)) + '</h3>' +
+      '<div class="pubtot"><span>' + A('السعر', 'Price') + '</span><span>' + money(p.price) + (p.unit === 'kg' ? ' / ' + A('كجم', 'kg') : '') + '</span></div>' +
+      '<div class="sub" style="margin-top:6px">' + A('الكود', 'Code') + ': <bdi class="ltr">' + esc(p.code) + '</bdi> · ' + A('القسم', 'Category') + ': ' + esc(SM.catName(p.cat)) + '</div>' +
+      '<div class="sub">' + A('المتاح', 'In stock') + ': ' + qtyS(st) + ' ' + A('وحدة', 'units') + '</div>' +
+      (p.exp ? '<div class="sub">' + A('الصلاحية', 'Expiry') + ': ' + esc(p.exp) + '</div>' : '') +
+      '<div class="sub" style="margin-top:8px">' + esc(L(sh.name) || '') + ' · <bdi class="ltr">' + esc(sh.phone || '') + '</bdi></div>';
+  }
+  function notFound(val) {
+    return pubHead(A('مش موجود', 'Not found')) + '<p style="margin-top:10px">' + A('مفيش حاجة بالكود ', 'Nothing matches ') + '<bdi class="ltr">' + esc(val) + '</bdi>. ' + A('لو الجهاز ده مفيهوش بيانات المحل، افتح الكود من جهاز الكاشير.', 'If this device has no shop data, open the code from the till device.') + '</p>';
+  }
+  function deepLink() {
+    var q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    var mode = q.get('inv') ? 'inv' : (q.get('item') ? 'item' : null); if (!mode) return;
+    var val = q.get(mode), html;
+    if (mode === 'inv') {
+      var s = (DB().sales || []).filter(function (x) { return x.no === val; })[0];
+      html = s ? invPublic(s) : notFound(val);
+    } else {
+      var p = (DB().products || []).filter(function (x) { return x.code === val || x.id === val; })[0];
+      html = p ? itemPublic(p) : notFound(val);
+    }
+    qrStyles();
+    var ov = document.createElement('div'); ov.id = 'x3pub';
+    ov.innerHTML = '<div class="x3pubcard">' + html + '<div style="margin-top:12px"><button class="btn ghost" id="x3pubx">' + A('قفل', 'Close') + '</button></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('x3pubx').addEventListener('click', function () { if (ov.parentNode) ov.parentNode.removeChild(ov); });
+  }
+  function qrCard() {
+    var q = qrSet();
+    return '<div class="card"><div class="cardhead"><h3>' + A('كود QR على الفاتورة', 'QR code on the invoice') + '</h3></div>' +
+      '<p class="hint">' + A('لما تطبع فاتورة، الكود بيتطبع معاها ويفتح نسخة رقمية من الفاتورة على الموبايل.', 'When an invoice is printed the code goes with it and opens a digital copy of the invoice on a phone.') + '</p>' +
+      '<label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" data-x3qr="inv"' + (q.inv ? ' checked' : '') + '> ' + A('اطبع الكود على الفاتورة', 'Print the code on the invoice') + '</label>' +
+      '<p class="hint sub">' + A('الكود بيفتح الصفحة على أي متصفح فيه بيانات المحل (النسخة دي محلية، مفيش سيرفر).', 'The code opens the page in any browser that holds the shop data (this copy is local, there is no server).') + '</p></div>';
+  }
+  var oldSet41 = V.settings.render;
+  V.settings.render = function () { return oldSet41.apply(this, arguments) + qrCard(); };
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-x3qr'); if (!k) return;
+    var q = qrSet(); q[k] = !!e.target.checked; SM.save();
+    toast(A('اتحفظ', 'Saved'), 'ok');
+    if (document.getElementById('pfDoc')) injectInvQR();
+  });
+  setTimeout(function () { try { qrStyles(); deepLink(); } catch (e) {} }, 700);
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 41, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

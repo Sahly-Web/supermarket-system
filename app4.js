@@ -412,3 +412,121 @@
     }
   });
 })();
+
+/* ================= app4 part 4: ideas 154 (shop is quiet) and 163 (seasonal prices) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 4: no __SMX3'); return; }
+  var SM = X.SM, V = X.V, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast, rerender = X.rerender,
+      A = X3.A, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 51;
+
+  function ymd(ts) { var d = new Date(ts); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  /* ---------- 154: tell the owner when the shop goes quiet ---------- */
+  function quietCard() {
+    var d = DB(), sh = SM.openShift ? SM.openShift() : null;
+    if (!sh) return '';
+    var now = Date.now(), s0 = new Date(); s0.setHours(0, 0, 0, 0);
+    var t0 = s0.getTime();
+    var done = (d.sales || []).filter(function (s) { return s.status === 'done' && s.ts >= t0; });
+    var last = done.length ? Math.max.apply(null, done.map(function (s) { return s.ts; })) : 0;
+    var gapMin = last ? Math.round((now - last) / 60000) : 0;
+    var quietFor = last ? gapMin : Math.round((now - Math.max(t0, (sh.ts || t0))) / 60000);
+    if (quietFor < 90) return '';
+    /* what a normal day looks like by this hour, from the last 7 days */
+    var nowH = new Date().getHours(), sum = 0, days = 0;
+    for (var i = 1; i <= 7; i++) {
+      var a = new Date(t0 - i * 86400e3); a.setHours(0, 0, 0, 0);
+      var b = new Date(a.getTime()); b.setHours(nowH + 1, 0, 0, 0);
+      var tot = 0, any = false;
+      (d.sales || []).forEach(function (s) {
+        if (s.status !== 'done' || s.ts < a.getTime() || s.ts >= b.getTime()) return;
+        tot += (s.total || 0); any = true;
+      });
+      if (any) { sum += tot; days++; }
+    }
+    var usual = days ? SM.r2(sum / days) : 0;
+    var today = SM.r2(done.reduce(function (x, s) { return x + (s.total || 0); }, 0));
+    return '<div class="card" style="border:2px solid #f0b429"><div class="cardhead"><h3>' + A('المحل واقف', 'The shop is quiet') + '</h3>' +
+      '<span class="bdg warn">' + num(quietFor) + ' ' + A('دقيقة', 'min') + '</span></div>' +
+      '<p class="hint">' + A('مفيش فاتورة من ' + num(quietFor) + ' دقيقة والوردية مفتوحة.', 'No invoice for ' + num(quietFor) + ' minutes while the shift is open.') + '</p>' +
+      '<div class="kpis">' +
+      X3.kpi(A('مبيعات النهاردة', 'Sales today'), money(today), A('من أول اليوم', 'since midnight')) +
+      X3.kpi(A('المعتاد لحد دلوقتي', 'Usual by now'), money(usual), A('متوسط ٧ أيام', '7-day average'), 'warn') +
+      '</div></div>';
+  }
+  var od = V.dash.render;
+  V.dash.render = function () { return quietCard() + od.apply(this, arguments); };
+
+  /* ---------- 163: seasonal prices ---------- */
+  function seasonOn(p, ts) {
+    if (!p || !p.season || !p.season.length) return null;
+    var day = ymd(ts || Date.now());
+    for (var i = 0; i < p.season.length; i++) {
+      var s = p.season[i];
+      if (day >= s.from && day <= s.to) return s;
+    }
+    return null;
+  }
+  var ou = SM.unitPrice;
+  SM.unitPrice = function (p, tier, d) {
+    var s = seasonOn(p, d || Date.now());
+    if (s) return +s.price;
+    return ou.apply(SM, arguments);
+  };
+
+  function seasonCard() {
+    var ps = (DB().products || []).filter(function (p) { return p.active !== false; });
+    var opts = ps.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(pname(p)) + '</option>'; }).join('');
+    var rows = [];
+    ps.forEach(function (p) {
+      (p.season || []).forEach(function (s, i) {
+        var live = seasonOn(p) === s;
+        rows.push('<tr><td>' + esc(pname(p)) + '</td><td>' + money(+s.price) + '</td><td>' + esc(s.from) + ' → ' + esc(s.to) + '</td><td>' +
+          (live ? '<span class="bdg ok">' + A('شغال دلوقتي', 'active now') + '</span>' : '') +
+          ' <a href="#" data-x3season="del" data-pid="' + esc(p.id) + '" data-i="' + i + '">×</a></td></tr>');
+      });
+    });
+    var today = ymd(Date.now()), later = ymd(Date.now() + 30 * 86400e3);
+    return '<div class="card"><div class="cardhead"><h3>' + A('أسعار المواسم', 'Seasonal prices') + '</h3><span class="bdg">' + num(rows.length) + '</span></div>' +
+      '<p class="hint">' + A('سعر مختلف لصنف في فترة (رمضان، العيد). الكاشير بيحسب السعر الموسمي لوحده في الفترة دي.',
+        'A different price for a date range; the till uses it automatically inside the range.') + '</p>' +
+      '<div class="inrow"><label>' + A('الصنف', 'Item') + '<select class="inp" id="x3seasonItem">' + opts + '</select></label>' +
+      '<label>' + A('السعر', 'Price') + '<input class="inp" id="x3seasonPrice" type="number" step="0.01" style="width:100px"></label>' +
+      '<label>' + A('من', 'From') + '<input class="inp" id="x3seasonFrom" type="date" value="' + today + '"></label>' +
+      '<label>' + A('إلى', 'To') + '<input class="inp" id="x3seasonTo" type="date" value="' + later + '"></label>' +
+      '<button class="btn pri" data-x3season="add">' + A('أضف سعر موسمي', 'Add seasonal price') + '</button></div>' +
+      (rows.length ? '<table class="tb" style="width:100%;margin-top:8px"><thead><tr><th>' + A('الصنف', 'Item') + '</th><th>' + A('السعر', 'Price') + '</th><th>' + A('الفترة', 'Range') + '</th><th></th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' : '') +
+      '</div>';
+  }
+  var op = V.products.render;
+  V.products.render = function () { return op.apply(this, arguments) + seasonCard(); };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3season]') : null; if (!b) return;
+    e.preventDefault();
+    var k = b.getAttribute('data-x3season');
+    if (k === 'add') {
+      var si = document.getElementById('x3seasonItem'), pi = document.getElementById('x3seasonPrice'),
+          fi = document.getElementById('x3seasonFrom'), ti = document.getElementById('x3seasonTo');
+      var p = (DB().products || []).filter(function (x) { return x.id === (si && si.value); })[0];
+      var price = +((pi && pi.value) || 0), from = (fi && fi.value) || '', to = (ti && ti.value) || '';
+      if (!p) return;
+      if (!(price > 0)) { toast(A('اكتب سعر أكبر من صفر', 'Enter a price above zero'), 'warn'); return; }
+      if (!from || !to || from > to) { toast(A('راجع تواريخ الفترة', 'Check the date range'), 'warn'); return; }
+      p.season = p.season || [];
+      p.season.push({ from: from, to: to, price: SM.r2(price) });
+      SM.save(); toast(A('السعر الموسمي اتضاف', 'Seasonal price added'), 'ok'); rerender();
+    }
+    if (k === 'del') {
+      var pid = b.getAttribute('data-pid'), i = +b.getAttribute('data-i');
+      var pp = (DB().products || []).filter(function (x) { return x.id === pid; })[0];
+      if (!pp || !pp.season) return;
+      pp.season.splice(i, 1);
+      if (!pp.season.length) delete pp.season;
+      SM.save(); toast(A('اتشال', 'Removed'), 'ok'); rerender();
+    }
+  });
+})();

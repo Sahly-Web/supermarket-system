@@ -223,6 +223,11 @@
 
   /* one delegated handler for everything this file adds */
   document.addEventListener('click', function (e) {
+    var x3c = e.target.closest && e.target.closest('[data-c]');
+    if (x3c && x3c.dataset.c) { window.__X3CUST = x3c.dataset.c; setTimeout(function () { refreshPts(); applyLevelDiscount(); }, 600); }
+    if (e.target.closest && e.target.closest('#cp_walk')) { window.__X3CUST = null; setTimeout(refreshPts, 300); }
+    if (e.target.closest && e.target.closest('#clearbtn')) { window.__X3CUST = null; setTimeout(refreshPts, 400); }
+
     var b = e.target.closest ? e.target.closest('[data-x3]') : null;
     if (!b) return;
     var act = b.getAttribute('data-x3');
@@ -2109,6 +2114,19 @@
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
+    if (act === 'ptuse') { usePoints(); e.preventDefault(); return; }
+    if (act === 'lvsave') {
+      var stt = DB().settings;
+      levels().forEach(function (l) {
+        var mn = document.querySelector('[data-lvmin="' + l.id + '"]'), pc = document.querySelector('[data-lvpct="' + l.id + '"]');
+        if (mn) l.min = Math.max(0, X.readNum(mn));
+        if (pc) l.pct = Math.min(50, Math.max(0, X.readNum(pc)));
+      });
+      var pv = document.getElementById('lv_pt');
+      stt.ptValue = pv ? Math.max(0, X.readNum(pv)) : 0.05;
+      SM.audit('levels_cfg', levels().map(function (l) { return L(l.name) + ' ' + l.min + ':' + l.pct + '%'; }).join(' · '));
+      SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
     if (act === 'priv') { window.__SMX_PRIV = !window.__SMX_PRIV; applyPriv(); e.preventDefault(); return; }
     if (act === 'lock') { lockScreen(); e.preventDefault(); return; }
     if (act === 'cpn') { couponEntry(); e.preventDefault(); return; }
@@ -2258,6 +2276,10 @@
       '.x3grp{display:inline-flex;gap:2px;margin:0 4px;align-items:center}' +
       '.x3grp .btn{padding:4px 8px}' +
       'body.x3priv #x3priv{background:#ffe9a8;border-color:#e2b93b}' +
+      '.x3pts{padding:6px 8px}' +
+      '.x3ptsin{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#f3f7fb;border:1px solid #dbe6f0;border-radius:10px;padding:8px 10px;font-size:13px}' +
+      '.x3ptsin .x3lv{background:#e7f3ff;border-radius:6px;padding:1px 6px;font-style:normal;font-weight:700;font-size:12px;color:#1c5f9e}' +
+      'html.x3dark .x3ptsin{background:#12202c;border-color:#25384a}' +
       '#x3lock{position:fixed;inset:0;z-index:9999;background:rgba(10,20,30,.97);display:flex;align-items:center;justify-content:center}' +
       '#x3lock .lk{background:#fff;border-radius:14px;padding:22px;width:min(360px,90vw);text-align:center}' +
       'html.x3dark #x3lock .lk{background:#16232f;color:#e9eff7}';
@@ -2381,7 +2403,157 @@
   var oldSet14 = V.settings.render;
   V.settings.render = function () { return oldSet14.apply(this, arguments) + couponCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 33, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 58 + 59 + 145: loyalty levels, points at the till, balances ================= */
+  function levels() {
+    var st = DB().settings;
+    if (!st.levels || !st.levels.length) st.levels = [{ id: 'lv1', name: ['فضي', 'Silver'], min: 500, pct: 2 }, { id: 'lv2', name: ['ذهبي', 'Gold'], min: 1500, pct: 5 }];
+    return st.levels;
+  }
+  function ptValue() { var v = +DB().settings.ptValue; return v > 0 ? v : 0.05; }
+  function levelFor(pts) {
+    var best = '';
+    levels().forEach(function (l) { if ((+l.min || 0) <= pts) best = l.id; });
+    return best;
+  }
+  function levelOf(id) { return levels().filter(function (l) { return l.id === id; })[0] || null; }
+  function levelsCard() {
+    var rows = levels(), st = DB().settings;
+    return '<div class="card"><div class="cardhead"><h3>' + A('مستويات العملاء', 'Customer levels') + '</h3>' + badge(num(rows.length) + ' ' + A('مستوى', 'levels'), 'ok') + '</div>' +
+      '<p class="hint">' + A('كل ما العميل يجمع نقاط أكتر يطلع مستوى أعلى لوحده، وبياخد خصم المستوى على الفاتورة. النقاط بتتحسب نقطة لكل ١٠ جنيه.', 'The more points a customer collects the higher their level, and the level discount applies to their invoice. Points accrue at one point per 10 EGP.') + '</p>' +
+      table([{ h: A('المستوى', 'Level') }, { h: A('من نقاط', 'From points'), c: 'n' }, { h: A('خصم %', 'Discount %'), c: 'n' }],
+        rows.map(function (l) {
+          return ['<b>' + esc(L(l.name)) + '</b>',
+            '<input type="number" min="0" step="50" data-lvmin="' + l.id + '" value="' + (+l.min || 0) + '" style="width:90px">',
+            '<input type="number" min="0" max="50" step="0.5" data-lvpct="' + l.id + '" value="' + (+l.pct || 0) + '" style="width:80px">'];
+        }), { empty: A('مفيش مستويات', 'No levels') }) +
+      '<div class="inrow"><label class="fld"><span>' + A('قيمة النقطة (ج.م)', 'Point value (EGP)') + '</span><input id="lv_pt" type="number" min="0" step="0.01" value="' + ptValue() + '"></label>' +
+      '<button class="btn pri" data-x3="lvsave">' + t('save') + '</button></div>' +
+      '<p class="hint">' + A('قيمة النقطة هي اللي الكاشير بيحوّلها لخصم لما العميل يستخدم نقاطه في شاشة البيع.', 'The point value is what the cashier turns into a discount when the customer uses points at the till.') + '</p></div>';
+  }
+  function balancesCard() {
+    var d = DB();
+    var owing = d.customers.filter(function (c) { return (c.bal || 0) > 0.005; }).sort(function (a, b) { return b.bal - a.bal; });
+    var credits = (d.credits || []).filter(function (c) { return !c.paid; });
+    var owed = owing.reduce(function (a, c) { return a + (c.bal || 0); }, 0);
+    var cred = credits.reduce(function (a, c) { return a + (+c.amt || 0); }, 0);
+    return '<div class="card"><div class="cardhead"><h3>' + A('أرصدة العملاء', 'Customer balances') + '</h3>' + badge(num(owing.length + credits.length) + ' ' + A('حساب', 'accounts'), (owing.length + credits.length) ? 'warn' : '') + '</div>' +
+      '<p class="hint">' + A('كل اللي ليه فلوس عند المحل (آجل) واللي ليه فلوس عندنا (رصيد دائن) في مكان واحد.', 'Everyone who owes the shop (on account) and everyone the shop owes (credit) in one place.') + '</p>' +
+      '<div class="kpis">' + kpi(A('آجل على العملاء', 'Owed by customers'), money(owed), num(owing.length) + ' ' + A('عميل', 'customers'), owed ? 'warn' : '') +
+      kpi(A('رصيد دائن عندنا', 'Credit we owe'), money(cred), num(credits.length) + ' ' + A('حالة', 'entries')) +
+      kpi(A('إجمالي العملاء', 'Customers'), num(d.customers.length)) + '</div>' +
+      table([{ h: A('العميل', 'Customer') }, { h: A('الهاتف', 'Phone') }, { h: A('آجل', 'On account'), c: 'n' }, { h: A('النقاط', 'Points'), c: 'n' }, { h: A('المستوى', 'Level') }],
+        owing.slice(0, 12).map(function (c) { return ['<b>' + esc(L(c.name)) + '</b>', '<bdi class="ltr">' + esc(c.phone || '—') + '</bdi>', money(c.bal), num(c.points || 0), esc(c.level ? (levelOf(c.level) ? L(levelOf(c.level).name) : '') : '—')]; }),
+        { empty: A('مفيش أرصدة آجلة', 'Nothing on account') }) +
+      table([{ h: A('الاسم', 'Name') }, { h: A('المبلغ', 'Amount'), c: 'n' }, { h: A('ملاحظة', 'Note') }],
+        credits.slice(0, 12).map(function (c) { return ['<b>' + esc(c.name) + '</b>', money(c.amt), esc(c.note || '')]; }),
+        { empty: A('مفيش أرصدة دائنة', 'No credit balances') }) +
+      '<p class="hint">' + A('كروت الهدايا هتيجي مع فكرة كارت الهدية (١٤٠) لما تتبني.', 'Gift cards will appear here once the gift-card idea (140) is built.') + '</p></div>';
+  }
+  /* --- auto level on sale + points redemption settle --- */
+  var x3lastSale = (function () { var a = DB().sales; return a.length ? a[a.length - 1].id : null; })();
+  var x3saving = false;
+  var x3origSave = SM.save;
+  SM.save = function () {
+    var r = x3origSave.apply(this, arguments);
+    if (!x3saving) { x3saving = true; try { x3afterSave(); } catch (e) {} x3saving = false; }
+    return r;
+  };
+  function x3afterSave() {
+    var d = DB(), a = d.sales; if (!a.length) return;
+    var last = a[a.length - 1];
+    if (last.id === x3lastSale) return;
+    x3lastSale = last.id;
+    var c = last.cust ? SM.find('customers', last.cust) : null;
+    if (window.__X3REDEEM && c && window.__X3REDEEM.cust === c.id) {
+      var rd = window.__X3REDEEM; window.__X3REDEEM = null;
+      c.points = Math.max(0, (c.points || 0) - rd.pts);
+      c.ledger = c.ledger || []; c.ledger.push({ ts: last.ts, type: 'points', amt: -rd.val, ref: last.no });
+      SM.audit('points_redeem', L(c.name) + ' · ' + num(rd.pts) + ' ' + A('نقطة', 'points') + ' · ' + SM.moneyTxt(rd.val));
+      try { x3origSave.call(SM); } catch (e) {}
+      toast(A('اتخصمت ' + num(rd.pts) + ' نقطة', num(rd.pts) + ' points used'), 'ok');
+    }
+    if (c) {
+      var want = levelFor(c.points || 0);
+      if (want && want !== (c.level || '')) {
+        c.level = want;
+        var lv = levelOf(want);
+        SM.audit('level_up', L(c.name) + ' → ' + (lv ? L(lv.name) : want));
+        try { x3origSave.call(SM); } catch (e) {}
+        toast(A('العميل ' + L(c.name) + ' بقى ' + (lv ? L(lv.name) : ''), L(c.name) + ' is now ' + (lv ? L(lv.name) : '')), 'ok');
+      }
+    }
+  }
+  /* --- points + level at the till --- */
+  function posCust() { return window.__X3CUST ? SM.find('customers', window.__X3CUST) : null; }
+  function refreshPts() {
+    var box = document.getElementById('x3pts'); if (!box) return;
+    var c = posCust();
+    if (!c) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    var lv = c.level ? levelOf(c.level) : null;
+    var val = SM.r2((c.points || 0) * ptValue());
+    box.innerHTML = '<div class="x3ptsin"><span>' + ic('user') + '<b>' + esc(L(c.name)) + '</b>' +
+      (lv ? ' <em class="x3lv">' + esc(L(lv.name)) + ' ' + num(lv.pct) + '%</em>' : '') + '</span>' +
+      '<span>' + A('النقاط', 'Points') + ': <b>' + num(c.points || 0) + '</b> = ' + money(val) + '</span>' +
+      (val >= 1 ? '<button type="button" class="btn ghost sm" data-x3="ptuse">' + A('استخدم النقاط', 'Use points') + '</button>' : '<span class="sub">' + A('مش كفاية لخصم', 'Not enough for a discount') + '</span>') +
+      '</div>';
+  }
+  function usePoints() {
+    var c = posCust();
+    if (!c) { toast(A('اختار عميل الأول', 'Pick a customer first'), 'warn'); return; }
+    var pts = c.points || 0, val = SM.r2(pts * ptValue());
+    if (val < 1) { toast(A('نقاطه مش كفاية', 'Not enough points'), 'warn'); return; }
+    var b = document.getElementById('discbtn');
+    if (!b) { toast(A('افتح شاشة البيع الأول', 'Open the sales screen first'), 'warn'); return; }
+    b.click();
+    setTimeout(function () {
+      var ty = document.getElementById('d_t'), v = document.getElementById('d_v');
+      if (!ty || !v) return;
+      ty.value = 'amt'; v.value = String(val);
+      var ap = [].slice.call(document.querySelectorAll('.ov .btn')).filter(function (x) { return (x.innerText || '').trim() === t('apply'); })[0];
+      if (ap) ap.click();
+      window.__X3REDEEM = { cust: c.id, pts: pts, val: val, ts: Date.now() };
+      toast(A('الخصم بقى ' + SM.moneyTxt(val) + ' من النقاط', 'Discount set to ' + SM.moneyTxt(val) + ' from points'), 'ok');
+    }, 400);
+  }
+  function applyLevelDiscount() {
+    var c = posCust(); if (!c || !c.level) return;
+    var lv = levelOf(c.level); if (!lv || !(+lv.pct > 0)) return;
+    var b = document.getElementById('discbtn'); if (!b) return;
+    b.click();
+    setTimeout(function () {
+      var ty = document.getElementById('d_t'), v = document.getElementById('d_v');
+      if (!ty || !v) return;
+      ty.value = 'pct'; v.value = String(lv.pct);
+      var ap = [].slice.call(document.querySelectorAll('.ov .btn')).filter(function (x) { return (x.innerText || '').trim() === t('apply'); })[0];
+      if (ap) ap.click();
+      toast(A('اتطبق خصم ' + L(lv.name) + ' ' + num(lv.pct) + '%', L(lv.name) + ' discount ' + num(lv.pct) + '% applied'), 'ok');
+    }, 400);
+  }
+  var oldPos16 = V.pos.render;
+  V.pos.render = function () {
+    var h = oldPos16.apply(this, arguments);
+    return h.replace('<div class="cartlines" id="cartlines"></div>', '<div id="x3pts" class="x3pts" hidden></div><div class="cartlines" id="cartlines"></div>');
+  };
+  (function watchCart() {
+    var mo = null;
+    function attach() {
+      var tgt = document.getElementById('ctot');
+      if (!tgt) { setTimeout(attach, 700); return; }
+      if (mo) mo.disconnect();
+      mo = new MutationObserver(function () { refreshPts(); });
+      mo.observe(tgt, { childList: true, subtree: true, characterData: true });
+      refreshPts();
+    }
+    setTimeout(attach, 900);
+  })();
+  var oldCust16 = V.customers.render;
+  V.customers.render = function () { return oldCust16.apply(this, arguments) + balancesCard(); };
+  var oldSet16 = V.settings.render;
+  V.settings.render = function () { return oldSet16.apply(this, arguments) + levelsCard(); };
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 34, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

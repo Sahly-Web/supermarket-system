@@ -2,16 +2,13 @@
 (function () {
   var P = 'smxclient.';
   try {
-    var real = window.localStorage;
-    var proxy = {
-      getItem: function (k) { return real.getItem(P + k); },
-      setItem: function (k, v) { real.setItem(P + k, v); },
-      removeItem: function (k) { real.removeItem(P + k); },
-      clear: function () { var ks = []; for (var i = 0; i < real.length; i++) { var k = real.key(i); if (k && k.indexOf(P) === 0) ks.push(k); } ks.forEach(function (k) { real.removeItem(k); }); },
-      key: function (i) { return real.key(i); },
-      get length() { return real.length; }
-    };
-    Object.defineProperty(window, 'localStorage', { value: proxy, configurable: true });
+    var proto = window.Storage && window.Storage.prototype;
+    if (!proto || proto.__smxPrefixed) return;
+    var g = proto.getItem, st = proto.setItem, rm = proto.removeItem;
+    proto.getItem = function (k) { return g.call(this, P + k); };
+    proto.setItem = function (k, v) { return st.call(this, P + k, v); };
+    proto.removeItem = function (k) { return rm.call(this, P + k); };
+    proto.__smxPrefixed = true;
   } catch (e) {}
 })();
 

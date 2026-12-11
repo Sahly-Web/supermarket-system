@@ -6,6 +6,9 @@
   if (!X || !X3) { if (window.console) console.warn('app4.js: app3.js did not expose __SMX3'); return; }
   var SM = X.SM, V = X.V, t = X.t, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
       qtyS = X.qtyS, rerender = X.rerender, badge = X.badge, A = X3.A, kpi = X3.kpi, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 46;
+  /* moneyT() returns HTML for the page; canvas and WhatsApp text need plain text. */
+  function moneyT(n) { return num(n) + (SM.isAr() ? ' ج.م' : ' EGP'); }
 
   /* ================= 150: the invoice as a WhatsApp image ================= */
   function payAr(k) {
@@ -33,9 +36,9 @@
       g.fillStyle = '#12213a'; g.font = '16px system-ui, sans-serif'; g.textAlign = 'right';
       g.fillText(L(l.name), W - pad, y);
       g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
-      g.fillText(qtyS(l.qty) + ' × ' + money(l.price), W - 330, y);
+      g.fillText(qtyS(l.qty) + ' × ' + moneyT(l.price), W - 330, y);
       g.fillStyle = '#12213a'; g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'left';
-      g.fillText(money(l.amt != null ? l.amt : l.net), pad, y);
+      g.fillText(moneyT(l.amt != null ? l.amt : l.net), pad, y);
       g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
       y += 32;
     });
@@ -46,8 +49,8 @@
       g.textAlign = 'left'; g.fillText(val, pad, y);
       y += big ? 34 : 26;
     }
-    tot(A('الإجمالي', 'Total'), money(s.total), true);
-    if (s.tax > 0) tot(A('منها ضريبة', 'VAT inside'), money(s.tax), false);
+    tot(A('الإجمالي', 'Total'), moneyT(s.total), true);
+    if (s.tax > 0) tot(A('منها ضريبة', 'VAT inside'), moneyT(s.tax), false);
     tot(A('الدفع', 'Paid'), Object.keys(s.pay || {}).filter(function (k) { return s.pay[k]; }).map(payAr).join(' + ') || '-', false);
     g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif'; g.textAlign = 'center';
     g.fillText(L(sh.footer) || '', W / 2, y + 18);
@@ -101,8 +104,8 @@
   function reportText() {
     var a = dayAgg(), sh = DB().settings || {};
     return (L(sh.name) || '') + ' — ' + SM.dtF(Date.now()) + '\n'
-      + A('مبيعات النهاردة', 'Sales today') + ': ' + money(a.rev) + ' (' + num(a.n) + ' ' + A('فاتورة', 'invoices') + ')\n'
-      + A('كاش من المبيعات', 'Cash from sales') + ': ' + money(a.cash) + '\n'
+      + A('مبيعات النهاردة', 'Sales today') + ': ' + moneyT(a.rev) + ' (' + num(a.n) + ' ' + A('فاتورة', 'invoices') + ')\n'
+      + A('كاش من المبيعات', 'Cash from sales') + ': ' + moneyT(a.cash) + '\n'
       + A('أصناف تحت الحد', 'Items under minimum') + ': ' + num(a.low) + '\n'
       + A('قرب انتهاء الصلاحية (7 أيام)', 'Expiring in 7 days') + ': ' + num(a.exp) + '\n'
       + A('التقرير من سيستم سهلي', 'Sent from the Sahly system');
@@ -118,7 +121,7 @@
     return '<div class="card" id="x3sched"><div class="cardhead"><h3>' + A('التقرير المجدول جاهز', 'Your scheduled report is ready') + '</h3>' + badge(A('كل يوم ' + at, 'daily at ' + at), 'ok') + '</div>' +
       '<p class="hint">' + A('اتجهز لوحده في الوقت اللي اخترته. ابعته على واتساب أو علّم عليه كمقروء.', 'Prepared by itself at the time you chose. Send it on WhatsApp or mark it done.') + '</p>' +
       '<pre class="repbox" style="white-space:pre-wrap;font-size:13px;background:#f6f8fb;padding:10px;border-radius:8px">' + esc(txt) + '</pre>' +
-      '<div class="inrow"><a class="btn pri" target="_blank" rel="noopener" href="' + esc(X.waHref(sh.phone || '', txt)) + '">' + A('إرسال على واتساب', 'Send on WhatsApp') + '</a>' +
+      '<div class="inrow"><a class="btn pri" target="_blank" rel="noopener" href="' + esc(X.waHref(txt, (sh.ownerWa || ''))) + '">' + A('إرسال على واتساب', 'Send on WhatsApp') + '</a>' +
       '<button class="btn ghost" data-x3sched="done">' + A('تم', 'Done') + '</button></div></div>';
   }
   function schedSettings() {
@@ -141,7 +144,7 @@
     var top = low.slice().sort(function (a, b) { return SM.stock(a.id) - SM.stock(b.id); }).slice(0, 4);
     return '<div class="card"><div class="cardhead"><h3>' + A('قبل ما تفتح المحل', 'Before you open') + '</h3>' + badge(SM.dtF(Date.now()).split(' ')[0], '') + '</div>' +
       '<div class="kpis">' +
-      kpi(A('كاش الدرج', 'Cash in drawer'), money(cash), sh ? A('وردية مفتوحة', 'shift open') : A('مفيش وردية', 'no open shift')) +
+      kpi(A('كاش الدرج', 'Cash in drawer'), moneyT(cash), sh ? A('وردية مفتوحة', 'shift open') : A('مفيش وردية', 'no open shift')) +
       kpi(A('أصناف تحت الحد', 'Under minimum'), num(low.length), low.length ? A('محتاجة طلب', 'need ordering') : A('تمام', 'all good'), low.length ? 'warn' : 'pos') +
       kpi(A('قرب انتهاء الصلاحية', 'Expiring in 7 days'), num(exp.length), exp.length ? A('تبيعها الأول', 'sell these first') : A('مفيش', 'none'), exp.length ? 'warn' : '') +
       kpi(A('طلبات معلقة', 'Pending orders'), num(pend), pend ? A('مستنية تجهيز', 'waiting') : A('مفيش', 'none')) + '</div>' +

@@ -2855,8 +2855,10 @@
       (D.name ? '<div class="ln" style="font-size:' + px + 'px">' + pname(p) + '</div>' : '') +
       (D.bar ? SM.bcSVG(p.code, bh) : '') +
       (D.code ? '<div class="lc cd" style="font-size:' + Math.max(7, px - 3) + 'px">' + esc(p.code) + '</div>' : '') +
-      (D.price ? '<div class="lp" style="font-size:' + (px + 4) + 'px">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + A('كجم', 'kg') + '</small>' : '') + '</div>' : '') +
-      (D.qr ? '<div class="lblqr">' + qrSVG(appUrl('item', p.code), Math.max(18, Math.round(h * 0.42))) + '</div>' : '') +
+      ((D.price || D.qr) ? '<div class="lpl">' +
+        (D.price ? '<span class="lp" style="font-size:' + (px + 4) + 'px">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + A('كجم', 'kg') + '</small>' : '') + '</span>' : '<span></span>') +
+        (D.qr ? '<span class="lblqr">' + qrSVG(appUrl('item', p.code), Math.max(26, Math.round(h * 0.62))) + '</span>' : '') +
+        '</div>' : '') +
       '</div>';
   }
   function lblDesignCard() {
@@ -2994,6 +2996,7 @@
     box.innerHTML = qrSVG(appUrl('inv', no), 84) + '<div class="x3qrcap">' + A('امسح الكود تفتح نسخة رقمية من الفاتورة', 'Scan for the digital copy of this invoice') + '<div class="ltr sub">' + esc(no) + '</div></div>';
     doc.appendChild(box);
   }
+  qrStyles();
   var moQr = new MutationObserver(function () { if (document.getElementById('pfDoc')) injectInvQR(); });
   moQr.observe(document.body, { childList: true, subtree: true });
   var oldPf41 = X.pfOpen;
@@ -3006,7 +3009,9 @@
       + '#x3pub .x3pubcard{background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:18px;color:#12213a}'
       + '#x3pub .x3pubcard h3{margin:0 0 4px}#x3pub .x3pubcard table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px}'
       + '#x3pub .x3pubcard th,#x3pub .x3pubcard td{border-bottom:1px solid #e6e9ef;padding:4px 6px;text-align:start}'
-      + '#x3pub .x3pubcard .pubtot{display:flex;justify-content:space-between;font-weight:700;margin-top:6px}';
+      + '#x3pub .x3pubcard .pubtot{display:flex;justify-content:space-between;font-weight:700;margin-top:6px}'
+      + '.lpl{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:2px}'
+      + '.lblqr{display:inline-flex;line-height:0}';
     var st = document.createElement('style'); st.id = 'x3qrcss'; st.textContent = css;
     if (!document.getElementById('x3qrcss')) document.head.appendChild(st);
   }
@@ -3067,7 +3072,7 @@
   });
   setTimeout(function () { try { qrStyles(); deepLink(); } catch (e) {} }, 700);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 41, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 42, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

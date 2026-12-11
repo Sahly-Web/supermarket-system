@@ -42,6 +42,49 @@
       g.fillText(moneyT(amt), pad, y);
       g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
       y += 32;
+   the helpers app3 exposes on window.__SMX3 so app3 stays under the editor limit. */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js: app3.js did not expose __SMX3'); return; }
+  var SM = X.SM, V = X.V, t = X.t, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
+      qtyS = X.qtyS, rerender = X.rerender, badge = X.badge, A = X3.A, kpi = X3.kpi, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 47;
+  /* moneyT() returns HTML for the page; canvas and WhatsApp text need plain text. */
+  function moneyT(n) { return num(n) + (SM.isAr() ? ' ج.م' : ' EGP'); }
+
+  /* ================= 150: the invoice as a WhatsApp image ================= */
+  function payAr(k) {
+    var m = { cash: A('كاش', 'Cash'), card: A('بطاقة', 'Card'), wallet: A('محفظة', 'Wallet'), instapay: A('إنستاباي', 'InstaPay'), credit: A('آجل', 'Credit') };
+    return m[k] || k;
+  }
+  function drawInvoiceImage(s) {
+    var W = 760, pad = 26, rows = s.lines || [], H = 250 + rows.length * 32 + 150;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d'), sh = DB().settings || {};
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.direction = 'rtl'; g.textAlign = 'right';
+    g.fillStyle = '#12213a'; g.font = 'bold 27px system-ui, sans-serif';
+    g.fillText(L(sh.name) || '', W - pad, 46);
+    g.fillStyle = '#5a6b85'; g.font = '15px system-ui, sans-serif';
+    g.fillText(L(sh.addr) || '', W - pad, 72);
+    g.fillText(sh.phone || '', W - pad, 94);
+    g.strokeStyle = '#12213a'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, 112); g.lineTo(W - pad, 112); g.stroke();
+    g.fillStyle = '#12213a'; g.font = 'bold 19px system-ui, sans-serif';
+    g.fillText(A('فاتورة', 'Invoice') + ' ' + s.no, W - pad, 142);
+    g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
+    g.fillText(SM.dtF(s.ts), W - pad, 166);
+    var y = 200;
+    rows.forEach(function (l) {
+      g.fillStyle = '#12213a'; g.font = '16px system-ui, sans-serif'; g.textAlign = 'right';
+      g.fillText(L(l.name), W - pad, y);
+      g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
+      g.fillText(qtyS(l.qty) + ' × ' + moneyT(l.price), W - 330, y);
+      g.fillStyle = '#12213a'; g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'left';
+      var amt = l.amt || l.net || (l.qty * l.price) || 0; /* some seed lines store 0 */
+      g.fillText(moneyT(amt), pad, y);
+      g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
+      y += 32;
     });
     y += 12;
     function tot(label, val, big) {
@@ -162,5 +205,173 @@
     var k = e.target.getAttribute && e.target.getAttribute('data-x3sched');
     if (k === 'on') { schedSet().on = !!e.target.checked; SM.save(); toast(A('اتحفظ', 'Saved'), 'ok'); rerender(); return; }
     if (e.target.id === 'x3sched_at') { schedSet().at = e.target.value || '08:00'; SM.save(); toast(A('اتحفظ', 'Saved'), 'ok'); rerender(); }
+  });
+})();
+
+
+/* ================= app4 part 2: ideas 155, 157, 158, 159 ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 2: no __SMX3'); return; }
+  var SM = X.SM, V = X.V, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
+      A = X3.A, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 48;
+
+  function isAr() { return SM.isAr(); }
+  function moneyT(n) { return num(n) + (isAr() ? ' ج.م' : ' EGP'); }
+
+  /* ---------- 155: every branch side by side ---------- */
+  function branchCard() {
+    var d = DB(), brs = (d.settings.branches || []); if (!brs.length) return '';
+    var s0 = new Date(); s0.setHours(0, 0, 0, 0);
+    var t0 = s0.getTime(), w0 = t0 - 6 * 86400e3;
+    var rows = brs.map(function (b) {
+      var day = 0, n = 0, w = 0;
+      (d.sales || []).forEach(function (s) {
+        if (s.status !== 'done' || s.branch !== b.id) return;
+        if (s.ts >= t0) { day += (s.total || 0); n++; }
+        if (s.ts >= w0) { w += (s.total || 0); }
+      });
+      return { name: L(b.name), day: SM.r2(day), n: n, avg: n ? SM.r2(day / n) : 0, w: SM.r2(w) };
+    });
+    return '<div class="card"><div class="cardhead"><h3>' + A('لوحة الفروع', 'Branches') + '</h3>' +
+      '<span class="bdg">' + num(rows.length) + '</span></div>' +
+      '<table class="tb" style="width:100%"><thead><tr><th>' + A('الفرع', 'Branch') + '</th><th>' + A('مبيعات اليوم', 'Today') + '</th><th>' + A('فواتير', 'Invoices') + '</th><th>' + A('متوسط الفاتورة', 'Avg ticket') + '</th><th>' + A('آخر ٧ أيام', 'Last 7 days') + '</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td><td>' + money(r.day) + '</td><td>' + num(r.n) + '</td><td>' + money(r.avg) + '</td><td>' + money(r.w) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
+  var od = V.dash.render;
+  V.dash.render = function () { return od.apply(this, arguments) + branchCard(); };
+
+  /* ---------- 158: tax registration + commercial register on the invoice ---------- */
+  function taxLine() {
+    var sh = DB().settings || {}, out = [];
+    if (sh.taxNo) out.push(A('الرقم الضريبي', 'Tax reg.') + ': ' + sh.taxNo);
+    if (sh.crNo) out.push(A('السجل التجاري', 'CR') + ': ' + sh.crNo);
+    return out.join(' · ');
+  }
+  var opf = X.pfOpen;
+  X.pfOpen = function () {
+    var r = opf.apply(X, arguments);
+    setTimeout(function () {
+      var doc = document.getElementById('pfDoc'); if (!doc) return;
+      if (doc.querySelector('.x3tax')) return;
+      var line = taxLine(); if (!line) return;
+      var el = document.createElement('div'); el.className = 'x3tax';
+      el.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1;text-align:center;font-size:12px;color:#5a6b85';
+      el.textContent = line; doc.appendChild(el);
+    }, 120);
+    return r;
+  };
+  function taxCard() {
+    var sh = DB().settings || {};
+    return '<div class="card"><div class="cardhead"><h3>' + A('بيانات المصلحة على الفاتورة', 'Business details on the invoice') + '</h3></div>' +
+      '<div class="inrow"><label>' + A('الرقم الضريبي', 'Tax registration') + '<input class="inp" data-x3tax="taxNo" value="' + esc(sh.taxNo || '') + '"></label>' +
+      '<label>' + A('السجل التجاري', 'Commercial register') + '<input class="inp" data-x3tax="crNo" value="' + esc(sh.crNo || '') + '"></label></div>' +
+      '<p class="hint">' + A('بيظهروا تحت الفاتورة المطبوعة.', 'They print under the invoice.') + '</p></div>';
+  }
+  var os = V.settings.render;
+  V.settings.render = function () { return taxCard() + os.apply(this, arguments); };
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-x3tax'); if (!k) return;
+    DB().settings[k] = (e.target.value || '').trim(); SM.save(); toast(A('اتحفظ', 'Saved'), 'ok');
+  });
+
+  /* ---------- 157 + 159: exports ---------- */
+  function monthVal() { var sh = DB().settings; sh.x3month = sh.x3month || new Date().toISOString().slice(0, 7); return sh.x3month; }
+  function dl(name, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function cell(v) { v = (v == null ? '' : String(v)); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function row(arr) { return arr.map(cell).join(','); }
+  function monthOf(ts) { return SM.dtF(ts).slice(0, 7); }
+
+  function monthFile() {
+    var d = DB(), m = monthVal(), out = [];
+    out.push(row([A('ملف الشهر', 'Month file'), m])); out.push('');
+    var byDay = {};
+    (d.sales || []).forEach(function (s) {
+      if (s.status !== 'done' || monthOf(s.ts) !== m) return;
+      var day = SM.dtF(s.ts).slice(0, 10), b = byDay[day] = byDay[day] || { n: 0, rev: 0, tax: 0, cash: 0 };
+      b.n++; b.rev += (s.total || 0); b.tax += (s.tax || 0); b.cash += (s.pay && s.pay.cash) || 0;
+    });
+    out.push(row([A('ملخص يومي', 'Daily summary')]));
+    out.push(row([A('التاريخ', 'Date'), A('فواتير', 'Invoices'), A('مبيعات', 'Sales'), A('ضريبة', 'VAT'), A('كاش', 'Cash')]));
+    Object.keys(byDay).sort().forEach(function (k) { var b = byDay[k]; out.push(row([k, b.n, SM.r2(b.rev), SM.r2(b.tax), SM.r2(b.cash)])); });
+    out.push('');
+    var byP = {};
+    (d.sales || []).forEach(function (s) {
+      if (s.status !== 'done' || monthOf(s.ts) !== m) return;
+      (s.lines || []).forEach(function (l) {
+        var k = l.pid || L(l.name), o = byP[k] = byP[k] || { n: L(l.name), q: 0, v: 0 };
+        o.q += (l.qty || 0); o.v += (l.amt || l.net || (l.qty * l.price) || 0);
+      });
+    });
+    out.push(row([A('الأكثر بيعًا', 'Top sellers')]));
+    out.push(row([A('الصنف', 'Item'), A('كمية', 'Qty'), A('قيمة', 'Value')]));
+    Object.keys(byP).map(function (k) { return byP[k]; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 20)
+      .forEach(function (o) { out.push(row([o.n, o.q, SM.r2(o.v)])); });
+    out.push('');
+    out.push(row([A('التالف', 'Waste')]));
+    out.push(row([A('التاريخ', 'Date'), A('الصنف', 'Item'), A('كمية', 'Qty'), A('تكلفة', 'Cost')]));
+    (d.waste || []).forEach(function (w) {
+      if (monthOf(w.ts) !== m) return;
+      var p = (d.products || []).filter(function (x) { return x.id === w.pid; })[0];
+      out.push(row([SM.dtF(w.ts).slice(0, 10), p ? pname(p) : w.pid, w.qty, SM.r2((w.cost || 0) * (w.qty || 0))]));
+    });
+    out.push('');
+    var tot = Object.keys(byDay).reduce(function (a, k) { a.rev += byDay[k].rev; a.tax += byDay[k].tax; return a; }, { rev: 0, tax: 0 });
+    out.push(row([A('إجمالي المبيعات', 'Total sales'), SM.r2(tot.rev)]));
+    out.push(row([A('ضريبة المخرجات', 'Output VAT'), SM.r2(tot.tax)]));
+    dl('sahly-month-' + m + '.csv', '\ufeff' + out.join('\r\n'));
+    toast(A('الملف اتنزل', 'File downloaded'), 'ok');
+  }
+
+  function etaFile() {
+    var d = DB(), sh = d.settings || {}, t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    var inv = (d.sales || []).filter(function (s) { return s.status === 'done' && s.ts >= t0.getTime(); }).map(function (s) {
+      return {
+        internalID: s.no,
+        dateTimeIssued: new Date(s.ts).toISOString(),
+        issuer: { name: L(sh.name) || '', taxRegistrationNumber: sh.taxNo || '', commercialRegister: sh.crNo || '' },
+        totalDiscount: SM.r2(s.discV || 0),
+        netAmount: SM.r2((s.total || 0) - (s.tax || 0)),
+        totalAmount: SM.r2(s.total || 0),
+        taxAmount: SM.r2(s.tax || 0),
+        items: (s.lines || []).map(function (l) {
+          return { description: L(l.name), quantity: l.qty, unitPrice: l.price, netTotal: SM.r2(l.amt || l.net || (l.qty * l.price) || 0), taxAmount: SM.r2(l.tax || 0) };
+        })
+      };
+    });
+    dl('eta-invoices-' + SM.todayStr() + '.json', JSON.stringify({
+      issuer: { name: L(sh.name) || '', taxRegistrationNumber: sh.taxNo || '', commercialRegister: sh.crNo || '' },
+      count: inv.length, invoices: inv
+    }, null, 1), 'application/json');
+    toast(A('ملف الفواتير اتنزل', 'Invoice file downloaded'), 'ok');
+  }
+
+  function exportCard() {
+    return '<div class="card"><div class="cardhead"><h3>' + A('تصدير', 'Export') + '</h3></div>' +
+      '<div class="inrow"><label>' + A('الشهر', 'Month') + '<input class="inp" type="month" id="x3month" value="' + esc(monthVal()) + '"></label>' +
+      '<button class="btn pri" data-x3exp="month">' + A('تنزيل ملف الشهر', 'Download month file') + '</button>' +
+      '<button class="btn ghost" data-x3exp="eta">' + A('فواتير اليوم للمنظومة', "Today's invoices (ETA JSON)") + '</button></div>' +
+      '<p class="hint">' + A('ملف واحد للمحاسب فيه ملخص كل يوم والأكثر بيعًا والتالف والضريبة، وملف JSON بفواتير اليوم للمنظومة.',
+        'One CSV for the accountant plus a JSON file of today\'s invoices.') + '</p></div>';
+  }
+  var orr = V.reports.render;
+  V.reports.render = function () { return exportCard() + orr.apply(this, arguments); };
+  document.addEventListener('change', function (e) {
+    if (e.target.id !== 'x3month') return;
+    DB().settings.x3month = e.target.value; SM.save();
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3exp]') : null; if (!b) return;
+    var k = b.getAttribute('data-x3exp');
+    if (k === 'month') monthFile();
+    if (k === 'eta') etaFile();
   });
 })();

@@ -1298,7 +1298,7 @@
   var oldPur14 = V.purchases.render;
   V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard() + transitCard(); };
   var oldStaff3 = V.staff.render;
-  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard() + loginCard(); };
+  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard() + loginCard() + staffBranchCard(); };
   var oldShifts3 = V.shifts.render;
   V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard() + rosterCard() + noteCard(); };
 
@@ -1975,17 +1975,75 @@
     rerender();
   }
 
+  /* ================= 89: stock across all branches ================= */
+  function branchStockCard() {
+    var locs = SM.allLocs();
+    var rows = (DB().products || []).filter(function (p) { return p.active !== false; }).map(function (p) {
+      var cells = locs.map(function (l) { return SM.stock(p.id, l); });
+      return { p: p, cells: cells, tot: cells.reduce(function (a, b) { return a + b; }, 0) };
+    }).filter(function (r) { return r.tot > 0; }).sort(function (a, b) { return b.tot - a.tot; }).slice(0, 40);
+    var cols = [{ h: A('الصنف', 'Item') }].concat(locs.map(function (l) { return { h: SM.locName(l), c: 'n' }; })).concat([{ h: A('الإجمالي', 'Total'), c: 'n' }]);
+    return '<div class="card"><div class="cardhead"><h3>' + A('مخزون كل الأفرع', 'Stock in every branch') + '</h3>' + badge(num(locs.length) + ' ' + A('مكان', 'places'), 'ok') + '</div>' +
+      '<p class="hint">' + A('كل صنف وكل مكان في جدول واحد: المحل، المخزن، وكل فرع، والإجمالي.', 'Every item in every place in one table: shop, store, each branch, and the total.') + '</p>' +
+      table(cols, rows.map(function (r) {
+        return [pname(r.p)].concat(r.cells.map(function (c) { return c ? num(c) : '-'; })).concat(['<b>' + num(r.tot) + '</b>']);
+      }), { empty: A('مفيش مخزون', 'No stock') }) + '</div>';
+  }
+
+  /* ================= 90: one staff member per branch ================= */
+  function staffBranchCard() {
+    var B = SM.branches(), staff = (DB().staff || []).filter(function (x) { return x.active !== false; });
+    if (!B.length) return '<div class="card"><div class="cardhead"><h3>' + A('موظف لكل فرع', 'Staff per branch') + '</h3>' + badge(A('مفيش فروع', 'no branches'), 'warn') + '</div><p class="hint">' + A('ضيف فرع من الإعدادات الأول، وبعدها تقدر تحدد كل موظف في فرع.', 'Add a branch in settings first, then you can put each staff member in one.') + '</p></div>';
+    return '<div class="card"><div class="cardhead"><h3>' + A('موظف لكل فرع', 'Staff per branch') + '</h3>' + badge(num(staff.length) + ' ' + A('موظف', 'staff'), 'ok') + '</div>' +
+      '<p class="hint">' + A('حدد الفرع اللي كل موظف شغال فيه، عشان التقارير والورديات تبقى واضحة.', 'Set the branch each person works in so reports and shifts stay clear.') + '</p>' +
+      table([{ h: A('الموظف', 'Staff') }, { h: A('الفرع', 'Branch') }, { h: '', c: 'act' }],
+        staff.map(function (st) {
+          var cur = st.branch || '';
+          return [esc(L(st.name)), '<select data-x3s="' + esc(st.id) + '">' + X.opts([['', A('من غير فرع', 'no branch')]].concat(B.map(function (b) { return [b.id, L(b.name)]; })), cur) + '</select>',
+            '<button class="btn ghost sm" data-x3="sbsave" data-id="' + esc(st.id) + '">' + t('save') + '</button>'];
+        }), { empty: A('مفيش موظفين', 'No staff') }) + '</div>';
+  }
+  function sbSave(id) {
+    var st = SM.staffById(id), el = document.querySelector('[data-x3s="' + id + '"]');
+    if (!st || !el) return;
+    st.branch = el.value || ''; SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
+  /* ================= 91: move an invoice to another branch ================= */
+  function moveInvCard() {
+    var B = SM.branches();
+    if (!B.length) return '';
+    var rows = (DB().sales || []).slice(-12).reverse();
+    return '<div class="card"><div class="cardhead"><h3>' + A('نقل فاتورة لفرع', 'Move an invoice to a branch') + '</h3>' + badge(A('آخر ١٢ فاتورة', 'last 12'), 'ok') + '</div>' +
+      '<p class="hint">' + A('لو الفاتورة اتسجلت على الفرع الغلط، انقلها هنا. التقارير حسب الفرع هتتعدل، والحركة بتتسجل في السجل.', 'If an invoice was tagged to the wrong branch, move it here. Branch reports follow, and the change is written to the audit log.') + '</p>' +
+      table([{ h: A('الفاتورة', 'Invoice') }, { h: A('التاريخ', 'Date') }, { h: A('الإجمالي', 'Total'), c: 'n' }, { h: A('الفرع', 'Branch') }, { h: '', c: 'act' }],
+        rows.map(function (x) {
+          return ['<b class="ltr">' + esc(x.no) + '</b>', dts(x.ts), money(x.total),
+            '<select data-x3i="' + esc(x.id) + '">' + X.opts(SM.allLocs().map(function (l) { return [l, SM.locName(l)]; }), x.branch || 'floor') + '</select>',
+            '<button class="btn ghost sm" data-x3="imvsave" data-id="' + esc(x.id) + '">' + t('save') + '</button>'];
+        }), { empty: A('مفيش فواتير', 'No invoices') }) + '</div>';
+  }
+  function imvSave(id) {
+    var sale = SM.find('sales', id), el = document.querySelector('[data-x3i="' + id + '"]');
+    if (!sale || !el) return;
+    var was = sale.branch || 'floor';
+    if (was === el.value) { toast(A('نفس الفرع', 'Same branch'), 'warn'); return; }
+    sale.branch = el.value;
+    SM.audit('sale_branch', sale.no + ' · ' + SM.locName(was) + ' → ' + SM.locName(el.value));
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard() + groupsCard(); };
   var oldSup3 = V.suppliers.render;
   V.suppliers.render = function () { return oldSup3.apply(this, arguments) + supRateCard(); };
   var oldSales2 = V.sales.render;
-  V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard() + excCard() + nrCard(); };
+  V.sales.render = function () { return oldSales2.apply(this, arguments) + salesCard() + excCard() + nrCard() + moveInvCard(); };
   var oldSet3 = V.settings.render;
   V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard() + syncCard() + bkCard(); };
   var oldInv3 = V.inventory.render;
-  V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard() + moveCard(); };
+  V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard() + moveCard() + branchStockCard(); };
   var oldRep3 = V.reports.render;
   V.reports.render = function () { return oldRep3.apply(this, arguments) + pdfCard(); };
   var oldProd3 = V.products.render;
@@ -2046,6 +2104,8 @@
     if (act === 'imptpl') { impTpl(); e.preventDefault(); return; }
     if (act === 'impprev') { impPrev(); e.preventDefault(); return; }
     if (act === 'impgo') { impGo(); e.preventDefault(); return; }
+    if (act === 'sbsave') { sbSave(id); e.preventDefault(); return; }
+    if (act === 'imvsave') { imvSave(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -2084,7 +2144,7 @@
   setTimeout(logLogin, 1500);
   setTimeout(bkSaveDaily, 2500);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 28, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 29, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

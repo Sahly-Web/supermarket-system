@@ -1894,6 +1894,87 @@
   }
   function bkDel(k) { try { localStorage.removeItem(k); } catch (e) {} rerender(); }
 
+  /* ================= 70: export what is on screen as PDF ================= */
+  function pdfCard() {
+    return '<div class="card"><div class="cardhead"><h3>' + A('تصدير PDF', 'PDF export') + '</h3>' + badge(A('من الشاشة', 'from the screen'), 'ok') + '</div>' +
+      '<p class="hint">' + A('بيفتح معاينة طباعة لكل الجداول اللي في الشاشة دي. في نافذة الطباعة اختار "حفظ كـ PDF" وخلاص.', 'Opens a print preview of every table on this screen. In the print dialog choose "Save as PDF".') + '</p>' +
+      '<div class="inrow"><button class="btn pri" data-x3="pdfgo">' + ic('print') + A('اطبع / احفظ PDF', 'Print / save PDF') + '</button></div></div>';
+  }
+  function pdfGo() {
+    var tables = [].slice.call(document.querySelectorAll('#main table'));
+    if (!tables.length) { toast(A('الشاشة دي مفيش فيها جدول', 'No table on this screen'), 'warn'); return; }
+    var title = (document.querySelector('#main h1, #main h2') || {}).innerText || A('تقرير', 'Report');
+    var html = tables.map(function (t) { return t.outerHTML; }).join('<div style="height:10px"></div>');
+    X.pfOpen(title, function () {
+      return '<h2 style="margin:0 0 4px">' + esc(title) + '</h2>' +
+        '<div style="color:#555;font-size:12px;margin-bottom:10px">' + esc(L(DB().settings.name)) + ' — ' + esc(SM.dtF(Date.now())) + '</div>' + html;
+    }, { start: 'a4' });
+  }
+
+  /* ================= 87: import products from a file ================= */
+  var IMPROWS = null;
+  function impCard() {
+    var tpl = 'code,name,price,cost,qty\n1001,شاي أخضر 250 جم,45,32,24\n1002,عسل نحل 500 جم,120,95,12';
+    return '<div class="card"><div class="cardhead"><h3>' + A('استيراد أصناف من ملف', 'Import items from a file') + '</h3>' + badge(A('CSV أو نص', 'CSV or text'), 'ok') + '</div>' +
+      '<p class="hint">' + A('اختار ملف أو الصق السطور. الترتيب: الكود، الاسم، سعر البيع، سعر التكلفة، الكمية. الكود المتكرر أو السعر الصفر بيترفض قبل ما يتحفظ أي حاجة.', 'Pick a file or paste the lines. Order: code, name, selling price, cost, quantity. A repeated code or a zero price is rejected before anything is saved.') + '</p>' +
+      '<div class="inrow"><label class="btn ghost filebtn">' + A('اختار ملف', 'Choose file') + '<input type="file" id="imp_f" accept=".csv,.txt,text/plain,text/csv" hidden></label>' +
+      '<button class="btn ghost" data-x3="imptpl">' + A('حط مثال', 'Fill example') + '</button>' +
+      '<button class="btn pri" data-x3="impprev">' + A('معاينة', 'Preview') + '</button></div>' +
+      '<label class="fld"><span>' + A('السطور', 'Lines') + '</span><textarea id="imp_t" rows="4" dir="ltr" placeholder="' + esc(tpl) + '"></textarea></label>' +
+      '<div id="imp_out"></div></div>';
+  }
+  function impTpl() {
+    var el = document.getElementById('imp_t');
+    if (el) el.value = 'code,name,price,cost,qty\n1001,شاي أخضر 250 جم,45,32,24\n1002,عسل نحل 500 جم,120,95,12\n1003,مكرونة 400 جم,0,12,30';
+    toast(A('المثال جاهز — اضغط معاينة', 'Example ready — press preview'), 'ok');
+  }
+  function impParse() {
+    var raw = (document.getElementById('imp_t') || {}).value || '';
+    var lines = raw.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    var out = [], seen = {}, bad = 0;
+    lines.forEach(function (ln, i) {
+      var parts = ln.split(/[,\t;]/).map(function (x) { return x.trim(); });
+      if (i === 0 && /code/i.test(parts[0] || '')) return;
+      var code = parts[0] || '', name = parts[1] || '', price = parseFloat(parts[2]), cost = parseFloat(parts[3]), qty = parseFloat(parts[4] || '0');
+      var err = '';
+      if (!code) err = A('مفيش كود', 'no code');
+      else if (!name) err = A('مفيش اسم', 'no name');
+      else if (!(price > 0)) err = A('السعر صفر', 'price is zero');
+      else if (SM.byCode(code)) err = A('الكود موجود بالفعل', 'code already exists');
+      else if (seen[code]) err = A('الكود مكرر في الملف', 'code repeated in the file');
+      if (err) bad++; else seen[code] = true;
+      out.push({ code: code, name: name, price: price || 0, cost: cost || 0, qty: qty || 0, err: err });
+    });
+    return { rows: out, bad: bad };
+  }
+  function impPrev() {
+    var r = impParse();
+    IMPROWS = r.rows.filter(function (x) { return !x.err; });
+    var html = table([{ h: A('الكود', 'Code') }, { h: A('الاسم', 'Name') }, { h: A('السعر', 'Price'), c: 'n' }, { h: A('التكلفة', 'Cost'), c: 'n' }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('الحالة', 'State') }],
+      r.rows.map(function (x) { return ['<span class="ltr">' + esc(x.code) + '</span>', esc(x.name), money(x.price), money(x.cost), num(x.qty), x.err ? badge(x.err, 'bad') : badge(A('تمام', 'ok'), 'ok')]; }),
+      { empty: A('مفيش سطور', 'No lines') }) +
+      '<p class="hint">' + A('جاهز للاستيراد', 'Ready to import') + ': <b>' + num(IMPROWS.length) + '</b> · ' + A('مرفوض', 'Rejected') + ': <b>' + num(r.bad) + '</b></p>' +
+      (IMPROWS.length ? '<div class="inrow"><button class="btn pri" data-x3="impgo">' + A('استورد', 'Import') + ' ' + num(IMPROWS.length) + '</button></div>' : '');
+    var box = document.getElementById('imp_out');
+    if (box) box.innerHTML = html;
+  }
+  function impGo() {
+    if (!IMPROWS || !IMPROWS.length) { toast(A('اعمل معاينة الأول', 'Preview first'), 'warn'); return; }
+    var n = 0;
+    IMPROWS.forEach(function (x) {
+      if (SM.byCode(x.code)) return;
+      var p = { id: SM.id('p', 'prod'), code: x.code, name: [x.name, x.name], cat: 'staples', unit: 'pc', cost: x.cost, price: x.price, tax: false,
+        min: DB().settings.lowDefault || 10, minF: 5, minR: DB().settings.lowDefault || 10, sup: 's1', active: true, pack: 1 };
+      DB().products.push(p);
+      if (x.qty > 0) SM.move(p.id, 'floor', x.qty, 'opening', 'import', '');
+      n++;
+    });
+    SM.audit('import_products', num(n) + ' ' + A('صنف من ملف', 'items from a file'));
+    SM.save(); IMPROWS = null;
+    toast(A('اتضاف ', 'Added ') + n + A(' صنف', ' items'), 'ok');
+    rerender();
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard() + groupsCard(); };
@@ -1905,6 +1986,10 @@
   V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard() + syncCard() + bkCard(); };
   var oldInv3 = V.inventory.render;
   V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard() + moveCard(); };
+  var oldRep3 = V.reports.render;
+  V.reports.render = function () { return oldRep3.apply(this, arguments) + pdfCard(); };
+  var oldProd3 = V.products.render;
+  V.products.render = function () { return oldProd3.apply(this, arguments) + impCard(); };
   var oldOffers = V.offers.render;
   V.offers.render = function () { return oldOffers.apply(this, arguments) + posterCard(); };
   var oldDash2 = V.dash.render;
@@ -1957,6 +2042,10 @@
     if (act === 'bkdl') { bkDl(id); e.preventDefault(); return; }
     if (act === 'bkrestore') { bkRestore(id); e.preventDefault(); return; }
     if (act === 'bkdel') { bkDel(id); e.preventDefault(); return; }
+    if (act === 'pdfgo') { pdfGo(); e.preventDefault(); return; }
+    if (act === 'imptpl') { impTpl(); e.preventDefault(); return; }
+    if (act === 'impprev') { impPrev(); e.preventDefault(); return; }
+    if (act === 'impgo') { impGo(); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1995,7 +2084,7 @@
   setTimeout(logLogin, 1500);
   setTimeout(bkSaveDaily, 2500);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 27, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 28, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

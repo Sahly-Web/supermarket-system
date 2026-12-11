@@ -1298,7 +1298,7 @@
   var oldPur14 = V.purchases.render;
   V.purchases.render = function () { return oldPur14.apply(this, arguments) + draftCard() + matchCard() + dueCard() + transitCard(); };
   var oldStaff3 = V.staff.render;
-  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard(); };
+  V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard() + loginCard(); };
   var oldShifts3 = V.shifts.render;
   V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard() + rosterCard(); };
 
@@ -1709,14 +1709,68 @@
       table([{ h: A('المورد', 'Supplier') }, { h: A('أوامر', 'Orders'), c: 'n' }, { h: A('مستلم', 'Received'), c: 'n' }, { h: A('ناقص', 'Short'), c: 'n' }, { h: A('نسبة النقص', 'Short %'), c: 'n' }, { h: A('متوسط التأخير', 'Avg delay'), c: 'n' }, { h: A('التقييم', 'Rating') }],
         rows.map(function (r) {
           var score = r.shortPct + (r.avg && r.avg > 0 ? r.avg * 5 : 0);
-          var rt = score < 15 ? badge(A('ممتاز', 'good'), 'ok') : (score < 40 ? badge(A('متوسط', 'fair'), 'warn') : badge(A('محتاج متابعة', 'needs work'), 'bad'));
+          var rt = score <= 10 ? badge(A('ممتاز', 'good'), 'ok') : (score <= 25 ? badge(A('متوسط', 'fair'), 'warn') : badge(A('محتاج متابعة', 'needs work'), 'bad'));
           return [esc(supNameOf2(r.sp.id)), num(r.n), num(r.rec), num(r.short), num(r.shortPct) + '%', r.avg == null ? '-' : num(Math.round(r.avg * 10) / 10) + ' ' + A('يوم', 'days'), rt];
         }), { empty: A('مفيش أوامر شراء', 'No purchase orders') }) + '</div>';
   }
 
+  /* ================= 61: customer groups with a discount ================= */
+  function groupsCfg() { var st = DB().settings; if (!st.custGroups) st.custGroups = [{ id: 'g1', name: ['جملة', 'Wholesale'], disc: 5 }, { id: 'g2', name: ['توصيل', 'Delivery'], disc: 3 }, { id: 'g3', name: ['جيران', 'Neighbours'], disc: 2 }]; return st.custGroups; }
+  function groupName(gid) {
+    var g = groupsCfg().filter(function (x) { return x.id === gid; })[0];
+    return g ? L(g.name) : '-';
+  }
+  function groupsCard() {
+    var G = groupsCfg(), cs = (DB().customers || []).slice(0, 40);
+    var gopts = function (cur) { return X.opts([['', A('بدون مجموعة', 'no group')]].concat(G.map(function (g) { return [g.id, L(g.name) + ' — ' + num(g.disc) + '%']; })), cur || ''); };
+    return '<div class="card"><div class="cardhead"><h3>' + A('مجموعات العملاء', 'Customer groups') + '</h3>' + badge(num(G.length) + ' ' + A('مجموعة', 'groups'), 'ok') + '</div>' +
+      '<p class="hint">' + A('جملة، توصيل، جيران… حدد خصم لكل مجموعة ووزّع العملاء عليها. الخصم بيظهر للكاشير مع العميل وبيتطبق على الفاتورة.', 'Wholesale, delivery, neighbours… set a discount per group and put customers in it. The discount shows with the customer at the till.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('مجموعة جديدة', 'New group') + '</span><input id="cg_n" maxlength="20" placeholder="' + esc(A('اسم المجموعة', 'group name')) + '"></label>' +
+      '<label class="fld"><span>' + A('الخصم %', 'Discount %') + '</span><input id="cg_d" type="number" min="0" max="50" step="0.5" value="0"></label>' +
+      '<button class="btn pri" data-x3="cgadd">' + A('أضف', 'Add') + '</button></div>' +
+      table([{ h: A('المجموعة', 'Group') }, { h: A('الخصم', 'Discount'), c: 'n' }, { h: A('عملاء', 'Customers'), c: 'n' }, { h: '', c: 'act' }],
+        G.map(function (g) {
+          var n = (DB().customers || []).filter(function (c) { return c.group === g.id; }).length;
+          return [esc(L(g.name)), num(g.disc) + '%', num(n), '<button class="btn ghost sm" data-x3="cgdel" data-id="' + esc(g.id) + '">' + ic('trash') + '</button>'];
+        }), { empty: A('مفيش مجموعات', 'No groups') }) +
+      table([{ h: A('العميل', 'Customer') }, { h: A('المجموعة', 'Group') }, { h: A('الخصم', 'Discount'), c: 'n' }, { h: '', c: 'act' }],
+        cs.map(function (c) {
+          var g = G.filter(function (x) { return x.id === c.group; })[0];
+          return [esc(L(c.name)), '<select data-x3g="' + esc(c.id) + '">' + gopts(c.group) + '</select>', g ? num(g.disc) + '%' : '-',
+            '<button class="btn ghost sm" data-x3="cgsave" data-id="' + esc(c.id) + '">' + t('save') + '</button>'];
+        }), { empty: A('مفيش عملاء', 'No customers') }) + '</div>';
+  }
+  function cgAdd() {
+    var G = groupsCfg(), n = (document.getElementById('cg_n').value || '').trim();
+    var d = Math.max(0, Math.min(50, X.readNum(document.getElementById('cg_d'))));
+    if (!n) { toast(A('اكتب اسم المجموعة', 'Enter a group name'), 'warn'); return; }
+    G.push({ id: 'g' + (Date.now() % 100000), name: [n, n], disc: d });
+    SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+  function cgDel(id) {
+    var st = DB().settings;
+    st.custGroups = groupsCfg().filter(function (g) { return g.id !== id; });
+    (DB().customers || []).forEach(function (c) { if (c.group === id) c.group = ''; });
+    SM.save(); rerender();
+  }
+  function cgSave(id) {
+    var c = SM.find('customers', id), el = document.querySelector('[data-x3g="' + id + '"]');
+    if (!c || !el) return;
+    c.group = el.value || ''; SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
+  /* ================= 93: staff login log ================= */
+  function loginCard() {
+    var rows = (DB().audit || []).filter(function (a) { return a.act === 'role' || a.act === 'login'; }).slice(0, 12);
+    return '<div class="card"><div class="cardhead"><h3>' + A('سجل دخول الموظفين', 'Staff login log') + '</h3>' + badge(num(rows.length) + ' ' + A('حركة', 'entries'), 'ok') + '</div>' +
+      '<p class="hint">' + A('كل تبديل مستخدم على الجهاز بيتسجل هنا: مين، امتى، وبأي صلاحية.', 'Every user switch on this device is logged here: who, when and with which role.') + '</p>' +
+      table([{ h: A('الوقت', 'Time') }, { h: A('الموظف', 'Staff') }, { h: A('التفاصيل', 'Detail') }],
+        rows.map(function (a) { return [SM.dtF(a.ts), esc(a.who || '-'), esc(a.detail || '')]; }), { empty: A('مفيش حركات', 'No entries') }) + '</div>';
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
-  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard(); };
+  V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard() + groupsCard(); };
   var oldSup3 = V.suppliers.render;
   V.suppliers.render = function () { return oldSup3.apply(this, arguments) + supRateCard(); };
   var oldSales2 = V.sales.render;
@@ -1767,6 +1821,9 @@
     if (act === 'roprint') { rosPrint(); e.preventDefault(); return; }
     if (act === 'bdsave') { bdSave(id); e.preventDefault(); return; }
     if (act === 'bdwa') { bdWa(id); e.preventDefault(); return; }
+    if (act === 'cgadd') { cgAdd(); e.preventDefault(); return; }
+    if (act === 'cgdel') { cgDel(id); e.preventDefault(); return; }
+    if (act === 'cgsave') { cgSave(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1803,7 +1860,7 @@
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 24, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 25, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

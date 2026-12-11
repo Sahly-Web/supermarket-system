@@ -222,6 +222,25 @@
   V.dash.render = function () { return oldDash.apply(this, arguments) + goalCard(); };
 
   /* one delegated handler for everything this file adds */
+  document.addEventListener('change', function (e) {
+    var gsel = e.target.closest && e.target.closest('[data-grp]');
+    if (gsel) {
+      var cid = gsel.getAttribute('data-grp'), cu = SM.find('customers', cid), g = gsel.value ? groupOf(gsel.value) : null;
+      if (cu) {
+        cu.group = gsel.value || '';
+        if (g && g.tier) cu.tier = g.tier;
+        SM.audit('cust_group', L(cu.name) + ' → ' + (g ? L(g.name) : A('بدون مجموعة', 'no group')));
+        SM.save(); toast(t('saved'), 'ok');
+      }
+      return;
+    }
+    var fin = e.target.closest && e.target.closest('[data-imf]');
+    if (fin && fin.files && fin.files[0]) {
+      var rd = new FileReader();
+      rd.onload = function () { var box = document.getElementById('im_csv'); if (box) { box.value = String(rd.result || ''); toast(A('الملف اتقرأ، دوس استورد', 'File read, press Import'), 'ok'); } };
+      rd.readAsText(fin.files[0]);
+    }
+  });
   document.addEventListener('click', function (e) {
     var x3c = e.target.closest && e.target.closest('[data-c]');
     if (x3c && x3c.dataset.c) { window.__X3CUST = x3c.dataset.c; setTimeout(function () { refreshPts(); applyLevelDiscount(); }, 600); }
@@ -2114,6 +2133,11 @@
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
+    if (act === 'imdo') { importRun(); e.preventDefault(); return; }
+    if (act === 'imtpl') {
+      SM.download('products-template.csv', 'code,name_ar,name_en,cat,unit,cost,price,stock\n6221000111111,لبن جهينة ١ لتر,Juhayna milk 1L,dairy,pc,20,25,24\n6221000222222,طماطم,Tomatoes,produce,kg,12,16,30\n', 'text/csv');
+      e.preventDefault(); return;
+    }
     if (act === 'ptuse') { usePoints(); e.preventDefault(); return; }
     if (act === 'lvsave') {
       var stt = DB().settings;
@@ -2523,19 +2547,28 @@
       toast(A('الخصم بقى ' + SM.moneyTxt(val) + ' من النقاط', 'Discount set to ' + SM.moneyTxt(val) + ' from points'), 'ok');
     }, 400);
   }
-  function applyLevelDiscount() {
-    var c = posCust(); if (!c || !c.level) return;
-    var lv = levelOf(c.level); if (!lv || !(+lv.pct > 0)) return;
+  function applyPct(pct, label) {
+    if (!(pct > 0)) return;
     var b = document.getElementById('discbtn'); if (!b) return;
     b.click();
     setTimeout(function () {
       var ty = document.getElementById('d_t'), v = document.getElementById('d_v');
       if (!ty || !v) return;
-      ty.value = 'pct'; v.value = String(lv.pct);
+      ty.value = 'pct'; v.value = String(pct);
       var ap = [].slice.call(document.querySelectorAll('.ov .btn')).filter(function (x) { return (x.innerText || '').trim() === t('apply'); })[0];
       if (ap) ap.click();
-      toast(A('اتطبق خصم ' + L(lv.name) + ' ' + num(lv.pct) + '%', L(lv.name) + ' discount ' + num(lv.pct) + '% applied'), 'ok');
+      toast(A('اتطبق خصم ' + label + ' ' + num(pct) + '%', label + ' discount ' + num(pct) + '% applied'), 'ok');
     }, 400);
+  }
+  function applyLevelDiscount() {
+    var c = posCust(); if (!c) return;
+    var g = c.group ? groupOf(c.group) : null;
+    if (g && g.tier) {
+      var ts = document.getElementById('tiersel');
+      if (ts && ts.value !== g.tier) { ts.value = g.tier; ts.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    if (g && +g.disc > 0) { applyPct(+g.disc, L(g.name)); return; }
+    if (c.level) { var lv = levelOf(c.level); if (lv && +lv.pct > 0) applyPct(+lv.pct, L(lv.name)); }
   }
   function syncLevels(silent) {
     var d = DB(), changed = 0;
@@ -2569,7 +2602,82 @@
   var oldSet16 = V.settings.render;
   V.settings.render = function () { return oldSet16.apply(this, arguments) + levelsCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 35, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 61: customer groups (price level + discount) ================= */
+  function groups() {
+    var st = DB().settings;
+    if (!st.custGroups || !st.custGroups.length) st.custGroups = [
+      { id: 'g1', name: ['جملة', 'Wholesale'], tier: 'w', disc: 0 },
+      { id: 'g2', name: ['توصيل', 'Delivery'], tier: '', disc: 0 },
+      { id: 'g3', name: ['جيران', 'Neighbours'], tier: '', disc: 2 }
+    ];
+    return st.custGroups;
+  }
+  function groupOf(id) { return groups().filter(function (g) { return g.id === id; })[0] || null; }
+  function groupsCard() {
+    var gs = groups(), d = DB();
+    var counts = {};
+    (d.customers || []).forEach(function (c) { if (c.group) counts[c.group] = (counts[c.group] || 0) + 1; });
+    return '<div class="card"><div class="cardhead"><h3>' + A('مجموعات العملاء', 'Customer groups') + '</h3>' + badge(num(gs.length) + ' ' + A('مجموعة', 'groups'), 'ok') + '</div>' +
+      '<p class="hint">' + A('كل مجموعة ليها سعر (مستوى سعر) أو خصم. لما الكاشير يختار عميل من مجموعة، السعر أو الخصم بيتطبق لوحده على الفاتورة.', 'Each group has its own price level or discount. When the cashier picks a customer from a group, the price level or discount applies to the invoice by itself.') + '</p>' +
+      table([{ h: A('المجموعة', 'Group') }, { h: A('مستوى السعر', 'Price level') }, { h: A('خصم %', 'Discount %'), c: 'n' }, { h: A('عملاء', 'Customers'), c: 'n' }],
+        gs.map(function (g) {
+          return ['<b>' + esc(L(g.name)) + '</b>', esc(g.tier ? SM.tierName(g.tier) : A('سعر عادي', 'Normal price')), num(g.disc || 0), num(counts[g.id] || 0)];
+        }), { empty: A('مفيش مجموعات', 'No groups') }) +
+      table([{ h: A('العميل', 'Customer') }, { h: A('المجموعة', 'Group') }],
+        (d.customers || []).slice(0, 40).map(function (c) {
+          return ['<b>' + esc(L(c.name)) + '</b>',
+            '<select data-grp="' + c.id + '"><option value="">' + A('بدون مجموعة', 'No group') + '</option>' +
+            gs.map(function (g) { return '<option value="' + g.id + '"' + (c.group === g.id ? ' selected' : '') + '>' + esc(L(g.name)) + '</option>'; }).join('') + '</select>'];
+        }), { empty: A('مفيش عملاء', 'No customers') }) + '</div>';
+  }
+  /* ================= 87: import products from a CSV file ================= */
+  function importCard() {
+    return '<div class="card"><div class="cardhead"><h3>' + A('استيراد أصناف من ملف', 'Import items from a file') + '</h3>' + badge('CSV', '') + '</div>' +
+      '<p class="hint">' + A('الأعمدة بالترتيب: الباركود، الاسم عربي، الاسم إنجليزي، القسم، الوحدة، سعر الشراء، سعر البيع، الكمية الافتتاحية. سيب سطر العناوين أو شيله، الاتنين شغالين. الأصناف اللي باركودها موجود بتتخطى.', 'Columns in order: barcode, Arabic name, English name, category, unit, cost, price, opening quantity. Keep or drop the header row, both work. Items whose barcode already exists are skipped.') + '</p>' +
+      '<div class="inrow"><label class="fld full"><span>' + A('ملف CSV', 'CSV file') + '</span><input type="file" id="im_file" accept=".csv,.txt" data-imf="1"></label></div>' +
+      '<label class="fld full"><span>' + A('أو الصق الأسطر هنا', 'Or paste the rows here') + '</span><textarea id="im_csv" rows="5" class="ltr" placeholder="6221000111111,لبن جهينة ١ لتر,Juhayna milk 1L,dairy,pc,20,25,24"></textarea></label>' +
+      '<div class="rowbtns"><button class="btn ghost" data-x3="imtpl">' + ic('download') + A('نزّل نموذج', 'Download template') + '</button>' +
+      '<button class="btn pri" data-x3="imdo">' + A('استورد', 'Import') + '</button></div>' +
+      '<div class="hint" id="im_res"></div></div>';
+  }
+  function importRun() {
+    var box = document.getElementById('im_csv'), res = document.getElementById('im_res');
+    var raw = box ? String(box.value || '') : '';
+    if (!raw.trim()) { if (res) res.textContent = A('مفيش أسطر للاستيراد', 'Nothing to import'); return; }
+    var lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); });
+    if (!lines.length) return;
+    var first = lines[0].toLowerCase();
+    if (first.indexOf('code') >= 0 || first.indexOf('باركود') >= 0 || first.indexOf('barcode') >= 0) lines = lines.slice(1);
+    var d = DB(), added = 0, skipped = 0, bad = 0;
+    var catKeys = SM.CATS.map(function (c) { return c[0]; });
+    lines.forEach(function (line) {
+      var c = line.split(line.indexOf(';') >= 0 ? ';' : (line.indexOf('\t') >= 0 ? '\t' : ',')).map(function (x) { return x.trim().replace(/^"|"$/g, ''); });
+      var code = c[0] || '', n0 = c[1] || '', n1 = c[2] || '', cat = (c[3] || '').toLowerCase(), unit = (c[4] || 'pc').toLowerCase();
+      var cost = +c[5] || 0, price = +c[6] || 0, qty = +c[7] || 0;
+      if (!code || !(price > 0) || (!n0 && !n1)) { bad++; return; }
+      if (SM.byCode(code)) { skipped++; return; }
+      if (catKeys.indexOf(cat) < 0) {
+        var hit = SM.CATS.filter(function (x) { return x[1] === c[3] || x[2].toLowerCase() === (c[3] || '').toLowerCase(); })[0];
+        cat = hit ? hit[0] : 'staples';
+      }
+      if (unit !== 'kg') unit = 'pc';
+      if (!n0) n0 = n1; if (!n1) n1 = n0;
+      var p = { id: SM.id('p', 'prod'), code: code, name: [n0, n1], cat: cat, unit: unit, cost: cost, price: price, tax: false, min: d.settings.lowDefault || 10, minF: d.settings.lowDefault || 10, minR: d.settings.lowDefault || 10, sup: (d.suppliers[0] || {}).id || '', active: true, tp: {} };
+      d.products.push(p);
+      if (qty) SM.move(p.id, 'floor', qty, 'import', 'استيراد');
+      added++;
+    });
+    if (added) { SM.audit('import_products', num(added) + ' ' + A('صنف', 'items') + ' · ' + num(skipped) + ' ' + A('متخطي', 'skipped')); SM.save(); }
+    if (res) res.innerHTML = '<b>' + A('اتضاف ' + num(added) + ' صنف', num(added) + ' items added') + '</b> · ' + A('متخطي ' + num(skipped) + ' (باركود موجود)', num(skipped) + ' skipped (barcode exists)') + ' · ' + A('سطور ناقصة ' + num(bad), num(bad) + ' incomplete rows');
+    if (added) { toast(A('الاستيراد خلص', 'Import done'), 'ok'); rerender(); }
+  }
+  var oldCust17 = V.customers.render;
+  V.customers.render = function () { return oldCust17.apply(this, arguments) + groupsCard(); };
+  var oldProd17 = V.products.render;
+  V.products.render = function () { return oldProd17.apply(this, arguments) + importCard(); };
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 36, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

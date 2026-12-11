@@ -981,3 +981,122 @@
   }, 3000);
   setTimeout(function () { try { startTour(false); } catch (e) {} }, 4200);
 })();
+
+/* ================= app4 part 12: idea 79 — printer profiles for every paper size (ver 58) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 12: no __SMX3'); return; }
+  var SM = X.SM, A = X3.A, DB = X3.DB;
+  window.__SMX4V = 58;
+  var doc = document;
+
+  /* every profile is one real printer/paper combination */
+  var PROFILES = [
+    { k: 't58', ar: 'حرارية ٥٨ مم', en: 'Thermal 58 mm', fmt: 't58', w: 58, m: 2 },
+    { k: 't80', ar: 'حرارية ٨٠ مم', en: 'Thermal 80 mm', fmt: 't80', w: 80, m: 3 },
+    { k: 'a4', ar: 'ورق A4', en: 'A4 sheet', fmt: 'a4', w: 210, h: 297, m: 12 },
+    { k: 'a5', ar: 'ورق A5', en: 'A5 sheet', fmt: 'a5', w: 148, h: 210, m: 8 },
+    { k: 'lbl50', ar: 'ملصق ٥٠×٣٠ مم', en: 'Label 50x30', fmt: 'roll', lbl: '50x30', w: 50, h: 30 },
+    { k: 'lbl40', ar: 'ملصق ٤٠×٣٠ مم', en: 'Label 40x30', fmt: 'roll', lbl: '40x30', w: 40, h: 30 },
+    { k: 'lbl60', ar: 'ملصق ٦٠×٤٠ مم', en: 'Label 60x40', fmt: 'roll', lbl: '60x40', w: 60, h: 40 }
+  ];
+  var PRINTERS = [
+    ['Xprinter XP-58', 'حرارية ٥٨ مم', 't58'],
+    ['Xprinter XP-80', 'حرارية ٨٠ مم', 't80'],
+    ['Epson TM-T20', 'حرارية ٨٠ مم', 't80'],
+    ['Epson TM-T82', 'حرارية ٨٠ مم', 't80'],
+    ['Bixolon SRP-350', 'حرارية ٨٠ مم', 't80'],
+    ['Rongta RP80', 'حرارية ٨٠ مم', 't80'],
+    ['Gprinter GP-58', 'حرارية ٥٨ مم', 't58'],
+    ['Gprinter GP-80', 'حرارية ٨٠ مم', 't80'],
+    ['Zebra (طابعة ملصقات)', 'ملصق ٥٠×٣٠ أو ٦٠×٤٠ مم', 'lbl50'],
+    ['HP / Canon / Epson عادية', 'ورق A4 أو A5', 'a4']
+  ];
+  function prof(k) {
+    for (var i = 0; i < PROFILES.length; i++) if (PROFILES[i].k === k) return PROFILES[i];
+    return PROFILES[0];
+  }
+  function cur() { return DB().settings.printer || 't80'; }
+  function scale() { return +DB().settings.printScale || 100; }
+
+  /* ---------- the card in settings ---------- */
+  function cardHTML() {
+    var d = DB(), p = prof(cur()), sc = scale();
+    return '<div class="card" id="x3prncard"><h3>' + A('الطابعات ومقاسات الورق', 'Printers and paper sizes') + '</h3>' +
+      '<div class="grid2">' +
+      X.field(A('الطابعة / المقاس', 'Printer / size'), '<select id="x3prn">' + PROFILES.map(function (x) { return '<option value="' + x.k + '"' + (x.k === p.k ? ' selected' : '') + '>' + A(x.ar, x.en) + '</option>'; }).join('') + '</select>') +
+      X.field(A('حجم الخط في الطباعة', 'Print font scale'), '<select id="x3prnScale">' + [90, 100, 110, 120].map(function (v) { return '<option value="' + v + '"' + (v === sc ? ' selected' : '') + '>' + X.num(v) + '%</option>'; }).join('') + '</select>') +
+      '</div>' +
+      '<p class="hint">' + A('المقاس المختار هو اللي بيتطبع عليه الإيصال والفاتورة والملصق والتقارير. لو الطباعة طلعت مقصوصة، جرّب مقاس أضيق أو صغّر حجم الخط.', 'The chosen profile is what the receipt, invoice, label and reports print on. If it comes out clipped, pick a narrower paper or a smaller font scale.') + '</p>' +
+      '<table class="tbl" style="margin-top:6px"><thead><tr><th>' + A('الطابعة', 'Printer') + '</th><th>' + A('المقاس اللي بتاخده', 'Paper it takes') + '</th><th></th></tr></thead><tbody>' +
+      PRINTERS.map(function (r) {
+        return '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="act"><button type="button" class="btn ghost sm" data-x3p="' + r[2] + '">' + A('اختيار', 'Use') + '</button></td></tr>';
+      }).join('') + '</tbody></table>' +
+      '<p class="hint">' + A('الطابعات دي هي الأكثر استخدامًا في المحلات الصغيرة في مصر. اختار اللي عندك وهو هيظبط المقاس لوحده.', 'These are the printers most used in small shops in Egypt. Pick yours and the paper size follows.') + '</p></div>';
+  }
+
+  function placeCard() {
+    if (doc.getElementById('x3prncard')) return;
+    var scope = doc.querySelector('[data-view="settings"]');
+    if (!scope) return;
+    var first = scope.querySelector('.card');
+    if (!first || !first.parentNode) return;
+    var t = doc.createElement('div');
+    t.innerHTML = cardHTML();
+    first.parentNode.insertBefore(t.firstChild, first);
+  }
+
+  function savePrefs(k, sc) {
+    var d = DB();
+    if (k) { d.settings.printer = k; var p = prof(k); if (p.lbl) d.settings.lblSize = p.lbl; }
+    if (sc) d.settings.printScale = sc;
+    try { SM.save(); } catch (e) {}
+  }
+
+  doc.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'x3prn') { savePrefs(t.value, 0); X.toast(A('المقاس اتحفظ: ', 'Saved: ') + A(prof(t.value).ar, prof(t.value).en), 'ok'); }
+    if (t.id === 'x3prnScale') { savePrefs(0, +t.value); X.toast(A('حجم الخط: ', 'Font scale: ') + t.value + '%', 'ok'); }
+  }, true);
+
+  doc.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3p]') : null; if (!b) return;
+    var k = b.getAttribute('data-x3p');
+    savePrefs(k, 0);
+    var sel = doc.getElementById('x3prn'); if (sel) sel.value = k;
+    X.toast(A('الطابعة اتظبطت على ', 'Printer set to ') + A(prof(k).ar, prof(k).en), 'ok');
+  }, true);
+
+  /* ---------- make every print preview start on the chosen profile ---------- */
+  function applyProfile() {
+    var root = doc.getElementById('printRoot');
+    if (!root) return;
+    var d = DB(), p = prof(cur());
+    /* font scale */
+    var st = doc.getElementById('x3prnStyle');
+    if (!st) { st = doc.createElement('style'); st.id = 'x3prnStyle'; doc.head.appendChild(st); }
+    var base = p.fmt === 't58' ? 10 : (p.fmt === 't80' ? 11 : 12);
+    st.textContent = '#printRoot #pfDoc{font-size:' + (base * scale() / 100).toFixed(2) + 'px}' +
+      '#printRoot[data-k=t58] .doc .dhead .sm{font-size:9px}#printRoot[data-k=t58] .doc .dtot .r{font-size:9.5px}';
+    /* switch to the profile's format once per preview */
+    if (root.getAttribute('data-x3pr') === p.k + ':' + p.fmt) return;
+    var btn = root.querySelector('[data-pf="' + p.fmt + '"]');
+    if (!btn) return;
+    root.setAttribute('data-x3pr', p.k + ':' + p.fmt);
+    if (!btn.classList.contains('on')) btn.click();
+  }
+
+  var obs = new MutationObserver(function () {
+    try { applyProfile(); } catch (e) {}
+    try { if (doc.body && doc.body.getAttribute('data-view') === 'settings') placeCard(); } catch (e) {}
+  });
+  obs.observe(doc.body, { childList: true, subtree: true });
+
+  var show = X.show;
+  X.show = function (name, keep) { var out = show.apply(X, arguments); try { setTimeout(placeCard, 60); } catch (e) {} return out; };
+
+  setTimeout(placeCard, 3200);
+  setTimeout(placeCard, 6000);
+})();

@@ -870,12 +870,12 @@
       title: A('توصيل مرتجع', 'Returned delivery') + ' ' + x.no,
       body: '<div class="grid2">' + X.field(A('السبب', 'Reason'), '<select id="br_r">' + BACKR.map(function (r) { return '<option value="' + r[0] + '">' + esc(r[1]) + '</option>'; }).join('') + '</select>') +
         X.field(A('ملاحظة', 'Note'), '<input id="br_n" maxlength="80">', 'full') + '</div>',
-      foot: [{ label: t('cancel'), cls: 'ghost pri', fn: function () { X.closeModal && X.closeModal(); } },
+      foot: [{ label: t('cancel'), cls: 'ghost pri', fn: function () { closeModal(); } },
         { label: A('سجّل المرتجع', 'Record return'), cls: 'danger', fn: function () {
           var r = document.getElementById('br_r'), n = document.getElementById('br_n');
           x.status = 'back'; x.backReason = r ? r.value : ''; x.backNote = n ? n.value : ''; x.backAt = Date.now();
           SM.save(); toast(A('اتسجل المرتجع', 'Return recorded'), 'ok');
-          if (X.closeModal) X.closeModal(); else { var cb = document.querySelector('.modal .x'); if (cb) cb.click(); }
+          closeModal();
           rerender();
         } }]
     });
@@ -1418,12 +1418,12 @@
     X.modal({ title: title, body: '<p class="hint">' + A('كود المدير مطلوب للموافقة', 'A manager code is needed to approve') + '</p>' +
         X.field(A('كود المدير', 'Manager code'), '<input id="x3mp" type="password" inputmode="numeric" maxlength="6" class="ltr" autocomplete="off">') +
         '<div class="formerr" id="x3me" role="alert"></div>',
-      foot: [{ label: t('enter'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: function () { if (X.closeModal) X.closeModal(); else { var cb = document.querySelector('.modal .x'); if (cb) cb.click(); } } }],
+      foot: [{ label: t('enter'), cls: 'pri', fn: go }, { label: t('cancel'), cls: 'ghost', fn: function () { closeModal(); } }],
       onOpen: function (el) { var i = document.getElementById('x3mp'); if (i) i.focus(); } });
     function go() {
       var s = SM.managerPin(document.getElementById('x3mp') ? document.getElementById('x3mp').value : '');
       if (!s) { var e2 = document.getElementById('x3me'); if (e2) e2.textContent = A('الكود غلط', 'Wrong code'); var i2 = document.getElementById('x3mp'); if (i2) { i2.value = ''; i2.focus(); } return; }
-      if (X.closeModal) X.closeModal(); else { var cb2 = document.querySelector('.modal .x'); if (cb2) cb2.click(); }
+      closeModal();
       onOk(s);
     }
   }
@@ -2242,6 +2242,13 @@
 
 
   /* ================= 94 + 96: customer-facing mode and a quick screen lock ================= */
+  /* modal helpers: app3 has no direct access to the base modal/closeModal */
+  var modal = X.modal;
+  function closeModal() {
+    if (X.closeModal) { X.closeModal(); return; }
+    var b = document.querySelector('.ov [data-mx]');
+    if (b) b.click();
+  }
   var SVG_LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V7a4 4 0 018 0v3.5"/></svg>';
   var SVG_EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>';
   (function privCss() {
@@ -2367,7 +2374,7 @@
   var oldSet14 = V.settings.render;
   V.settings.render = function () { return oldSet14.apply(this, arguments) + couponCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 31, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 32, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

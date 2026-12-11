@@ -1300,7 +1300,7 @@
   var oldStaff3 = V.staff.render;
   V.staff.render = function () { return oldStaff3.apply(this, arguments) + commCard() + perfCard() + loginCard(); };
   var oldShifts3 = V.shifts.render;
-  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard() + rosterCard(); };
+  V.shifts.render = function () { return oldShifts3.apply(this, arguments) + targetCard() + speedCard() + attendCard() + rosterCard() + noteCard(); };
 
   /* ================= 129 + 131: return policy on the receipt, no-receipt returns ================= */
   function retCfg() {
@@ -1768,6 +1768,61 @@
         rows.map(function (a) { return [SM.dtF(a.ts), esc(a.who || '-'), esc(a.detail || '')]; }), { empty: A('مفيش حركات', 'No entries') }) + '</div>';
   }
 
+  /* ================= 93: log the sign-in on every app load ================= */
+  function logLogin() {
+    try {
+      if (sessionStorage.getItem('x3_login_logged') === '1') return;
+      var me = SM.staff();
+      SM.audit('login', L(me.name) + ' · ' + L(SM.roleName(me.role)));
+      SM.save();
+      sessionStorage.setItem('x3_login_logged', '1');
+    } catch (e) {}
+  }
+
+  /* ================= 67: movement history for one item ================= */
+  var MOVSEL = null;
+  function moveCard() {
+    var prods = (DB().products || []).filter(function (p) { return p.active !== false; });
+    if (!MOVSEL && prods.length) MOVSEL = prods[0].id;
+    var p = SM.prod(MOVSEL) || prods[0];
+    var rows = (DB().moves || []).filter(function (m) { return m.pid === (p && p.id); }).slice().reverse().slice(0, 30);
+    var inQ = 0, outQ = 0;
+    rows.forEach(function (m) { if (m.qty > 0) inQ += m.qty; else outQ -= m.qty; });
+    var TYPES = { sale: [A('بيع', 'sale'), 'bad'], return: [A('مرتجع', 'return'), 'ok'], void: [A('إلغاء', 'void'), 'warn'], purchase: [A('شراء', 'purchase'), 'ok'], recv: [A('استلام', 'receipt'), 'ok'], waste: [A('تالف', 'waste'), 'bad'], adjust: [A('تسوية', 'adjust'), 'warn'], opening: [A('افتتاحي', 'opening'), 'ok'], exchange: [A('استبدال', 'exchange'), 'warn'], stocktake: [A('جرد', 'stocktake'), 'warn'] };
+    return '<div class="card"><div class="cardhead"><h3>' + A('حركة صنف واحد', 'One item\'s movements') + '</h3>' + badge(A('آخر ٣٠ حركة', 'last 30'), 'ok') + '</div>' +
+      '<p class="hint">' + A('كل حركة على الصنف: البيع، الاستلام، التالف، التسوية — بالتاريخ والمرجع والرصيد بعدها.', 'Every movement on the item: sales, receipts, waste, adjustments, with date, reference and the balance after.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="mv_p">' +
+      prods.map(function (x) { return '<option value="' + esc(x.id) + '"' + (p && x.id === p.id ? ' selected' : '') + '>' + esc(L(x.name)) + '</option>'; }).join('') +
+      '</select></label><button class="btn pri" data-x3="mvpick">' + A('اعرض', 'Show') + '</button></div>' +
+      '<p class="hint">' + A('داخل', 'In') + ': <b>' + num(SM.r3(inQ)) + '</b> · ' + A('خارج', 'Out') + ': <b>' + num(SM.r3(outQ)) + '</b> · ' + A('الرصيد دلوقتي', 'Balance now') + ': <b>' + num(SM.stockTotal(p ? p.id : '')) + '</b></p>' +
+      table([{ h: A('التاريخ', 'Date') }, { h: A('النوع', 'Type') }, { h: A('المكان', 'Place') }, { h: A('الكمية', 'Qty'), c: 'n' }, { h: A('بعدها', 'After'), c: 'n' }, { h: A('المرجع', 'Reference') }],
+        rows.map(function (m) {
+          var ty = TYPES[m.type] || [m.type || '-', 'warn'];
+          return [SM.dtF(m.ts), badge(ty[0], ty[1]), esc(SM.locName(m.loc)), (m.qty > 0 ? '+' : '') + num(m.qty), num(m.bal), '<span class="ltr">' + esc(m.ref || '-') + '</span>'];
+        }), { empty: A('مفيش حركة للصنف ده', 'No movements for this item') }) + '</div>';
+  }
+
+  /* ================= 78: note on the shift ================= */
+  function noteCard() {
+    var sh = SM.openShift();
+    var last = (DB().shifts || []).filter(function (x) { return x.closedAt; }).slice(-1)[0];
+    var rows = [sh, last].filter(Boolean).map(function (x) {
+      var isOpen = !x.closedAt;
+      return [ '<b>' + num(x.no) + '</b>', esc(L(x.cashier)), isOpen ? badge(A('مفتوحة', 'open'), 'ok') : badge(A('مقفولة', 'closed'), 'warn'),
+        '<input id="sn_' + esc(x.id) + '" maxlength="120" value="' + esc(x.note || '') + '" placeholder="' + esc(A('مثال: خلص اللبن قبل الفجر', 'e.g. milk ran out before dawn')) + '">',
+        '<button class="btn ghost sm" data-x3="snsave" data-id="' + esc(x.id) + '">' + t('save') + '</button>' ];
+    });
+    return '<div class="card"><div class="cardhead"><h3>' + A('ملاحظة على الوردية', 'Note on the shift') + '</h3>' + (sh ? badge(A('الوردية شغالة', 'shift open'), 'ok') : badge(A('مفيش وردية', 'no shift'), 'warn')) + '</div>' +
+      '<p class="hint">' + A('أي حاجة لازم اللي بعدك يعرفها: صنف خلص، مشكلة في الماكينة، عميل مستني.', 'Anything the next person must know: an item ran out, a machine problem, a waiting customer.') + '</p>' +
+      table([{ h: A('وردية', 'Shift') }, { h: A('الموظف', 'Staff') }, { h: A('الحالة', 'State') }, { h: A('الملاحظة', 'Note') }, { h: '', c: 'act' }],
+        rows, { empty: A('مفيش ورديات', 'No shifts yet') }) + '</div>';
+  }
+  function snSave(id) {
+    var sh = SM.find('shifts', id), el = document.getElementById('sn_' + id);
+    if (!sh || !el) return;
+    sh.note = (el.value || '').slice(0, 120); SM.save(); toast(t('saved'), 'ok'); rerender();
+  }
+
   /* wire the new cards into the existing views */
   var oldCust2 = V.customers.render;
   V.customers.render = function () { return oldCust2.apply(this, arguments) + custCard() + creditCard() + bdayCard() + groupsCard(); };
@@ -1778,7 +1833,7 @@
   var oldSet3 = V.settings.render;
   V.settings.render = function () { return oldSet3.apply(this, arguments) + policyCard(); };
   var oldInv3 = V.inventory.render;
-  V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard(); };
+  V.inventory.render = function () { return oldInv3.apply(this, arguments) + subCard() + moveCard(); };
   var oldOffers = V.offers.render;
   V.offers.render = function () { return oldOffers.apply(this, arguments) + posterCard(); };
   var oldDash2 = V.dash.render;
@@ -1824,6 +1879,8 @@
     if (act === 'cgadd') { cgAdd(); e.preventDefault(); return; }
     if (act === 'cgdel') { cgDel(id); e.preventDefault(); return; }
     if (act === 'cgsave') { cgSave(id); e.preventDefault(); return; }
+    if (act === 'mvpick') { var ms = document.getElementById('mv_p'); if (ms) MOVSEL = ms.value; rerender(); e.preventDefault(); return; }
+    if (act === 'snsave') { snSave(id); e.preventDefault(); return; }
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
@@ -1859,8 +1916,9 @@
   uiApply();
   setTimeout(netBanner, 1200);
   setTimeout(watchDigits, 900);
+  setTimeout(logLogin, 1500);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 25, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 26, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

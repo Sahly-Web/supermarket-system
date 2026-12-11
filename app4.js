@@ -173,7 +173,7 @@
   if (!X || !X3) { if (window.console) console.warn('app4.js part 2: no __SMX3'); return; }
   var SM = X.SM, V = X.V, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
       A = X3.A, DB = X3.DB, pname = X3.pname;
-  window.__SMX4V = 48;
+  window.__SMX4V = 49;
 
   function isAr() { return SM.isAr(); }
   function moneyT(n) { return num(n) + (isAr() ? ' ج.م' : ' EGP'); }
@@ -236,7 +236,7 @@
   });
 
   /* ---------- 157 + 159: exports ---------- */
-  function monthVal() { var sh = DB().settings; sh.x3month = sh.x3month || new Date().toISOString().slice(0, 7); return sh.x3month; }
+  function monthVal() { var sh = DB().settings; sh.x3month = sh.x3month || (function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); })(); return sh.x3month; }
   function dl(name, text, mime) {
     var blob = new Blob([text], { type: mime || 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -245,7 +245,8 @@
   }
   function cell(v) { v = (v == null ? '' : String(v)); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function row(arr) { return arr.map(cell).join(','); }
-  function monthOf(ts) { return SM.dtF(ts).slice(0, 7); }
+  function ymd(ts) { var d = new Date(ts); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function monthOf(ts) { return ymd(ts).slice(0, 7); }
 
   function monthFile() {
     var d = DB(), m = monthVal(), out = [];
@@ -253,7 +254,7 @@
     var byDay = {};
     (d.sales || []).forEach(function (s) {
       if (s.status !== 'done' || monthOf(s.ts) !== m) return;
-      var day = SM.dtF(s.ts).slice(0, 10), b = byDay[day] = byDay[day] || { n: 0, rev: 0, tax: 0, cash: 0 };
+      var day = ymd(s.ts), b = byDay[day] = byDay[day] || { n: 0, rev: 0, tax: 0, cash: 0 };
       b.n++; b.rev += (s.total || 0); b.tax += (s.tax || 0); b.cash += (s.pay && s.pay.cash) || 0;
     });
     out.push(row([A('ملخص يومي', 'Daily summary')]));
@@ -278,7 +279,7 @@
     (d.waste || []).forEach(function (w) {
       if (monthOf(w.ts) !== m) return;
       var p = (d.products || []).filter(function (x) { return x.id === w.pid; })[0];
-      out.push(row([SM.dtF(w.ts).slice(0, 10), p ? pname(p) : w.pid, w.qty, SM.r2((w.cost || 0) * (w.qty || 0))]));
+      out.push(row([ymd(w.ts), p ? pname(p) : w.pid, w.qty, SM.r2((w.cost || 0) * (w.qty || 0))]));
     });
     out.push('');
     var tot = Object.keys(byDay).reduce(function (a, k) { a.rev += byDay[k].rev; a.tax += byDay[k].tax; return a; }, { rev: 0, tax: 0 });

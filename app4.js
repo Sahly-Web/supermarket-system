@@ -803,3 +803,181 @@
     }
   });
 })();
+
+
+/* ================= app4 part 11: ideas 101 (first-run tour), 119 (weight-difference alert), 95 demo policy (ver 57) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 11: no __SMX3'); return; }
+  var SM = X.SM, A = X3.A, DB = X3.DB;
+  window.__SMX4V = 57;
+  var doc = document;
+  function save() { try { SM.save(); } catch (e) {} }
+  function esc(s) { return X.esc ? X.esc(s) : String(s == null ? '' : s); }
+
+  function overlay(html) {
+    var ov = doc.createElement('div');
+    ov.className = 'x3ov';
+    ov.setAttribute('dir', 'rtl');
+    ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(15,23,42,.55);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = html;
+    doc.body.appendChild(ov);
+    return ov;
+  }
+  function kill(el) { try { if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }
+
+  /* ---------- 95: a believable discount policy so the manager gate has something to enforce ---------- */
+  function seedDiscCap() {
+    var d = DB(), sh = d.settings || {};
+    if (!sh.demoMode || sh.x3disccap) return;
+    sh.x3disccap = 1;
+    if (!(+sh.maxDisc > 0)) sh.maxDisc = 10;
+    save();
+  }
+
+  /* ---------- 119: a real produce order, sold and received by the kilo ---------- */
+  function seedProduceOrder() {
+    var d = DB(), sh = d.settings || {};
+    if (!sh.demoMode || sh.x3prodpo) return;
+    sh.x3prodpo = 1;
+    var sups = d.suppliers || [];
+    var sup = sups.filter(function (s) { return s.name && s.name[0] === 'مزارع الصعيد'; })[0] || sups[0];
+    if (!sup) { save(); return; }
+    var plan = [['طماطم', 25], ['بطاطس', 30], ['خيار', 15]], lines = [];
+    plan.forEach(function (row) {
+      var p = (d.products || []).filter(function (x) { return x.name && x.name[0] === row[0] && x.unit === 'kg'; })[0];
+      if (p) lines.push({ pid: p.id, qty: row[1], cost: +p.cost || 0 });
+    });
+    if (!lines.length) { save(); return; }
+    d.seq = d.seq || {};
+    d.seq.po = (+d.seq.po || 0) + 1;
+    d.pos = d.pos || [];
+    d.pos.push({
+      id: SM.id('po', 'poid'), no: 'PO-' + d.seq.po, ts: Date.now() - 5 * 3600 * 1000, sup: sup.id,
+      status: 'ordered', recvAt: null, loc: 'room', lines: lines,
+      total: SM.r2(lines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0)), paid: 0, note: 'خضار وفاكهة'
+    });
+    save();
+  }
+
+  /* ---------- 119: weight-difference alert when a kilo item lands different from the order ---------- */
+  var pending = [], flushT = null;
+  function isWeighted(p) { return !!p && (p.unit === 'kg' || p.unit === 'kilo' || p.unit === 'gm'); }
+  function poByNo(no) { return (DB().pos || []).filter(function (x) { return x.no === no; })[0]; }
+
+  function noteWeight(pid, qty, ref) {
+    if (!ref) return;
+    var p = SM.prod(pid); if (!isWeighted(p)) return;
+    var po = poByNo(ref); if (!po) return;
+    var line = (po.lines || []).filter(function (l) { return l.pid === pid; })[0];
+    if (!line || !(+line.qty > 0) || !(+qty > 0)) return;
+    var diff = SM.r3(+qty - +line.qty), pct = Math.abs(diff) / +line.qty * 100;
+    if (Math.abs(diff) < 0.2 && pct < 2) return;
+    pending.push({ pid: pid, name: X3.pname(p), ordered: +line.qty, got: +qty, diff: diff, cost: +line.cost || 0, po: po });
+  }
+
+  function flushWeights() {
+    flushT = null;
+    if (!pending.length) return;
+    var rows = pending.slice(); pending = [];
+    var total = SM.r2(rows.reduce(function (a, r) { return a + r.diff * r.cost; }, 0));
+    rows.forEach(function (r) {
+      r.po.weightDiff = (r.po.weightDiff || []).concat([{ ts: Date.now(), pid: r.pid, ordered: r.ordered, got: r.got, diff: r.diff }]);
+      SM.audit('weight_diff', r.name + ' · ' + X.num(r.ordered) + ' → ' + X.num(r.got) + ' ' + A('كجم', 'kg'));
+    });
+    save();
+    var sign = function (v) { return (v > 0 ? '+' : '') + X.num(v); };
+    var body = '<div style="background:#fff;border-radius:16px;max-width:520px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(2,6,23,.35);direction:rtl;font-family:inherit">' +
+      '<h3 style="margin:0 0 4px;font-size:18px">' + A('فرق في الوزن عند الاستلام', 'Weight difference on receiving') + '</h3>' +
+      '<p style="margin:0 0 12px;color:#64748b;font-size:13px">' + A('الوزن اللي وصل مش زي المطلوب. راجع المورد قبل ما تسجّل الفاتورة.', 'The weight that arrived differs from the order. Check with the supplier.') + '</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:13px">' +
+      '<tr style="color:#64748b;text-align:right"><th style="padding:6px 4px">' + A('الصنف', 'Item') + '</th><th style="padding:6px 4px">' + A('المطلوب', 'Ordered') + '</th><th style="padding:6px 4px">' + A('الواصل', 'Received') + '</th><th style="padding:6px 4px">' + A('الفرق', 'Diff') + '</th></tr>' +
+      rows.map(function (r) {
+        var col = r.diff < 0 ? '#b91c1c' : '#15803d';
+        return '<tr style="border-top:1px solid #e2e8f0"><td style="padding:7px 4px">' + r.name + '</td><td style="padding:7px 4px">' + X.num(r.ordered) + '</td><td style="padding:7px 4px">' + X.num(r.got) + '</td><td style="padding:7px 4px;color:' + col + ';font-weight:700">' + sign(r.diff) + ' ' + A('كجم', 'kg') + '</td></tr>';
+      }).join('') + '</table>' +
+      '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:' + (total < 0 ? '#fef2f2' : '#f0fdf4') + ';font-size:13px">' +
+      A('أثر الفرق على التكلفة: ', 'Cost impact: ') + '<b>' + X.money(total) + '</b></div>' +
+      '<div style="margin-top:14px;text-align:left"><button type="button" data-x3w="ok" style="background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 18px;font:inherit;cursor:pointer">' + A('تم', 'Done') + '</button></div></div>';
+    var ov = overlay(body);
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-x3w]') : null;
+      if (b || e.target === ov) { kill(ov); try { X.rerender(); } catch (er) {} }
+    });
+  }
+
+  var origMove = SM.move;
+  if (typeof origMove === 'function') {
+    SM.move = function (pid, l, qty, type, ref, note) {
+      var out = origMove.apply(SM, arguments);
+      try {
+        if (type === 'receive' && +qty > 0) { noteWeight(pid, qty, ref); if (flushT) clearTimeout(flushT); flushT = setTimeout(flushWeights, 900); }
+      } catch (e) {}
+      return out;
+    };
+  }
+
+  /* ---------- 101: a short first-run tour, shown once, replayable ---------- */
+  var tourOpen = false;
+  var STEPS = [
+    { v: 'dash', t: A('الرئيسية', 'Home'), b: A('مبيعات اليوم، الأصناف اللي قرّبت تخلص، وأهم أرقام المحل في شاشة واحدة.', 'Today\'s sales, items about to run out, and the shop\'s key numbers in one screen.') },
+    { v: 'pos', t: A('الكاشير', 'Till'), b: A('امسح الباركود أو دوّر على الصنف، الخصم على F4، والدفع على F9.', 'Scan a barcode or search for the item, discount on F4, pay on F9.') },
+    { v: 'inventory', t: A('المخزون', 'Stock'), b: A('رصيد كل صنف في المخزن والأرضية، وتنبيهات النقص، وتحويل بين الأماكن.', 'Stock per location, low-stock alerts and transfers.') },
+    { v: 'purchases', t: A('المشتريات', 'Purchases'), b: A('أوامر التوريد للموردين، واستلام البضاعة بالوزن، ومتابعة اللي لسه متبقي.', 'Supplier orders, receiving by weight, and what is still outstanding.') }
+  ];
+
+  function finishTour(d) { d.settings.x3tour = 1; save(); }
+
+  function showTour(i) {
+    var d = DB();
+    i = Math.max(0, Math.min(STEPS.length - 1, i || 0));
+    var s = STEPS[i];
+    try { if (s.v) X.show(s.v); } catch (e) {}
+    var last = i === STEPS.length - 1;
+    var body = '<div style="background:#fff;border-radius:16px;max-width:480px;width:100%;padding:20px 22px;box-shadow:0 20px 50px rgba(2,6,23,.35);direction:rtl;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;color:#64748b;font-size:12px">' +
+      '<span>' + A('جولة سريعة', 'Quick tour') + '</span><span>' + X.num(i + 1) + ' / ' + X.num(STEPS.length) + '</span></div>' +
+      '<h3 style="margin:10px 0 6px;font-size:20px">' + s.t + '</h3>' +
+      '<p style="margin:0 0 18px;color:#334155;font-size:14px;line-height:1.7">' + s.b + '</p>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-start">' +
+      (last ? '<button type="button" data-x3t="done" style="background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 18px;font:inherit;cursor:pointer">' + A('ابدأ', 'Start') + '</button>'
+        : '<button type="button" data-x3t="next" style="background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 18px;font:inherit;cursor:pointer">' + A('التالي', 'Next') + '</button>') +
+      (i > 0 ? '<button type="button" data-x3t="prev" style="background:#f1f5f9;color:#0f172a;border:0;border-radius:10px;padding:9px 14px;font:inherit;cursor:pointer">' + A('السابق', 'Back') + '</button>' : '') +
+      '<button type="button" data-x3t="skip" style="background:transparent;color:#64748b;border:0;border-radius:10px;padding:9px 10px;font:inherit;cursor:pointer">' + A('تخطي', 'Skip') + '</button>' +
+      '</div></div>';
+    var ov = overlay(body);
+    tourOpen = true;
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-x3t]') : null; if (!b) return;
+      var k = b.getAttribute('data-x3t');
+      kill(ov);
+      if (k === 'skip' || k === 'done') { tourOpen = false; finishTour(DB()); try { X.show('dash'); X.rerender(); } catch (er) {} return; }
+      showTour(k === 'next' ? i + 1 : i - 1);
+    });
+  }
+
+  function startTour(force) {
+    var d = DB(), sh = d.settings || {};
+    if (tourOpen) return;
+    if (!force && sh.x3tour) return;
+    try { showTour(0); } catch (e) { tourOpen = false; }
+  }
+
+  function addTourButton() {
+    if (doc.getElementById('x3tourbtn')) return;
+    var b = doc.createElement('button');
+    b.id = 'x3tourbtn'; b.type = 'button'; b.title = A('جولة تعريفية', 'Quick tour');
+    b.innerHTML = '؟';
+    b.style.cssText = 'position:fixed;left:14px;bottom:14px;width:34px;height:34px;border-radius:50%;border:1px solid #cbd5e1;background:#fff;color:#0f766e;font:700 16px inherit;cursor:pointer;z-index:900;box-shadow:0 4px 12px rgba(2,6,23,.12)';
+    b.addEventListener('click', function () { startTour(true); });
+    doc.body.appendChild(b);
+  }
+
+  setTimeout(function () {
+    try { seedDiscCap(); } catch (e) {}
+    try { seedProduceOrder(); } catch (e) {}
+    try { addTourButton(); } catch (e) {}
+  }, 3000);
+  setTimeout(function () { try { startTour(false); } catch (e) {} }, 4200);
+})();

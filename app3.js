@@ -2298,6 +2298,19 @@
     d.seq = d.seq || {}; d.seq.br = Math.max(d.seq.br || 0, 2);
     try { SM.save(); } catch (e) {}
   })();
+  /* repair: an older seed could write the same branch id twice, which collided in stock and reports */
+  (function fixBranchIds() {
+    var d = DB(); if (!d || !d.settings) return;
+    var bs = d.settings.branches || [], seen = {}, changed = false, n = 0;
+    bs.forEach(function (b) {
+      if (!b.id || seen[b.id]) {
+        do { n++; b.id = 'br' + n; } while (seen[b.id]);
+        changed = true;
+      }
+      seen[b.id] = 1;
+    });
+    if (changed) { try { SM.save(); } catch (e) {} }
+  })();
 
 
   /* ================= 94 + 96: customer-facing mode and a quick screen lock ================= */
@@ -2807,8 +2820,8 @@
     return '<div class="card"><div class="cardhead"><h3>' + A('سعر مختلف لكل فرع', 'A different price per branch') + '</h3>' + badge(SM.locName(cur), 'ok') + '</div>' +
       '<p class="hint">' + A('لو صنف سعره مختلف في فرع، حدده هنا. الكاشير بيحاسب بسعر الفرع اللي بتبيع منه، والموقع الحالي دلوقتي: ', 'If an item sells at a different price in a branch, set it here. The till charges the price of the branch it sells from, and the current place is: ') + esc(SM.locName(cur)) + '.</p>' +
       '<div class="inrow"><label class="fld"><span>' + A('الصنف', 'Item') + '</span><select id="x3bp_p">' + prods.map(function (p) { return '<option value="' + esc(p.id) + '">' + pname(p) + ' — ' + money(p.price) + '</option>'; }).join('') + '</select></label></div>' +
-      '<div class="inrow">' + B.map(function (b) {
-        return '<label class="fld"><span>' + esc(L(b.name)) + '</span><input type="number" min="0" step="0.25" id="x3bp_' + esc(b.id) + '" placeholder="' + esc(A('نفس سعر المحل', 'same as shop')) + '"></label>';
+      '<div class="inrow">' + B.map(function (b, i) {
+        return '<label class="fld"><span>' + esc(L(b.name)) + '</span><input type="number" min="0" step="0.25" data-bp-loc="' + esc(b.id) + '" id="x3bp_i' + i + '" placeholder="' + esc(A('نفس سعر المحل', 'same as shop')) + '"></label>';
       }).join('') + '</div>' +
       '<div class="inrow" style="margin-top:8px"><button class="btn pri" data-x3bp="save">' + A('حفظ سعر الفرع', 'Save branch price') + '</button></div>' +
       (rows.length ? table(heads, rows) : '<p class="hint">' + A('مفيش أسعار فروع مختلفة لحد الآن.', 'No branch prices set yet.') + '</p>') + '</div>';
@@ -2905,10 +2918,10 @@
       if (act === 'save') {
         var pid = (document.getElementById('x3bp_p') || {}).value, p = pid && SM.prod(pid); if (!p) return;
         p.bp = p.bp || {}; var n = 0;
-        SM.branches().forEach(function (br) {
-          var el = document.getElementById('x3bp_' + br.id); if (!el) return;
+        [].forEach.call(document.querySelectorAll('[data-bp-loc]'), function (el) {
+          var loc = el.getAttribute('data-bp-loc'); if (!loc) return;
           var v = SM.r2(parseFloat(el.value) || 0);
-          if (v > 0) { p.bp[br.id] = v; n++; } else { delete p.bp[br.id]; }
+          if (v > 0) { p.bp[loc] = v; n++; } else { delete p.bp[loc]; }
         });
         SM.save(); SM.audit('branch_price', L(p.name) + ' · ' + n);
         toast(n ? A('سعر الفرع اتحفظ', 'Branch price saved') : A('سعر الفرع اتمسح', 'Branch price cleared'), 'ok');
@@ -2958,7 +2971,7 @@
     if (box && p0) box.innerHTML = '<div class="lblframe">' + myLabel(p0, sz[0], sz[1], D) + '</div>';
   });
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 39, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 40, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

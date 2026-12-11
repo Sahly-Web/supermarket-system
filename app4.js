@@ -6,7 +6,7 @@
   if (!X || !X3) { if (window.console) console.warn('app4.js: app3.js did not expose __SMX3'); return; }
   var SM = X.SM, V = X.V, t = X.t, esc = X.esc, money = X.money, num = X.num, L = X.L, toast = X.toast,
       qtyS = X.qtyS, rerender = X.rerender, badge = X.badge, A = X3.A, kpi = X3.kpi, DB = X3.DB, pname = X3.pname;
-  window.__SMX4V = 46;
+  window.__SMX4V = 47;
   /* moneyT() returns HTML for the page; canvas and WhatsApp text need plain text. */
   function moneyT(n) { return num(n) + (SM.isAr() ? ' ج.م' : ' EGP'); }
 
@@ -38,7 +38,8 @@
       g.fillStyle = '#5a6b85'; g.font = '14px system-ui, sans-serif';
       g.fillText(qtyS(l.qty) + ' × ' + moneyT(l.price), W - 330, y);
       g.fillStyle = '#12213a'; g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'left';
-      g.fillText(moneyT(l.amt != null ? l.amt : l.net), pad, y);
+      var amt = l.amt || l.net || (l.qty * l.price) || 0; /* some seed lines store 0 */
+      g.fillText(moneyT(amt), pad, y);
       g.strokeStyle = '#eef1f6'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + 10); g.lineTo(W - pad, y + 10); g.stroke();
       y += 32;
     });

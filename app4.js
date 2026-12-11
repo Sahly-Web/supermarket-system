@@ -543,7 +543,7 @@
   var X = window.__SMX, X3 = window.__SMX3;
   if (!X || !X3) { if (window.console) console.warn('app4.js part 5: no __SMX3'); return; }
   var SM = X.SM, A = X3.A, DB = X3.DB;
-  window.__SMX4V = 52;
+  window.__SMX4V = 53;
 
   /* older seed rows stored a zero line amount and a zero total; repair them in place */
   function repairSales() {
@@ -579,6 +579,12 @@
       };
       d.products.push(sand);
       d.stock[sand.id] = { floor: 0, room: 0 };
+      changed = true;
+    }
+    /* two believable branches so the owner's branch screen has something real to show */
+    if (!(d.settings.branches || []).length && !(d.sales || []).some(function (s) { return s.branch; })) {
+      d.settings.branches = [{ id: 'br1', name: ['فرع الدقي', 'Dokki'] }, { id: 'br2', name: ['فرع الهرم', 'Haram'] }];
+      (d.sales || []).forEach(function (s, i) { s.branch = i % 2 ? 'br2' : 'br1'; });
       changed = true;
     }
     if (nuts && !(nuts.season && nuts.season.length)) {

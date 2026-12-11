@@ -696,7 +696,7 @@
   }
 
   /* ================= LABELS ================= */
-  var LSIZES = { '50x30': [50, 30], '40x25': [40, 25], '38x25': [38, 25], '60x40': [60, 40], '100x50': [100, 50] };
+  var LSIZES = { '50x30': [50, 30], '40x30': [40, 30], '40x25': [40, 25], '38x25': [38, 25], '60x40': [60, 40], '100x50': [100, 50] };
   function labelHTML(p, w, h) {
     var small = w <= 40, bh = Math.max(6, Math.round(h * (small ? 0.36 : 0.4)));
     return '<div class="lbl' + (small ? ' sm' : '') + (w >= 100 ? ' xl' : '') + '" style="width:' + w + 'mm;height:' + h + 'mm"><div class="ln">' + esc(L(p.name)) + '</div>' + SM.bcSVG(p.code, bh) + '<div class="lc cd">' + esc(p.code) + '</div><div class="lp">' + money(p.price) + (p.unit === 'kg' ? '<small>/' + unitName('kg') + '</small>' : '') + '</div></div>';

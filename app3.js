@@ -3070,7 +3070,9 @@
   });
   setTimeout(function () { try { qrStyles(); deepLink(); } catch (e) {} }, 700);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 44, tabs: TABS.map(function (x) { return x[0]; }) };
+  /* app4.js picks these up so the file stays under the editor paste limit */
+  window.__SMX3 = { A: A, kpi: kpi, DB: DB, pname: pname, payAr: payAr39, qrSVG: qrSVG, appUrl: appUrl, toast: toast };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 45, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

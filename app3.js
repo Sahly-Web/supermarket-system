@@ -2124,6 +2124,7 @@
       });
       var pv = document.getElementById('lv_pt');
       stt.ptValue = pv ? Math.max(0, X.readNum(pv)) : 0.05;
+      syncLevels(true);
       SM.audit('levels_cfg', levels().map(function (l) { return L(l.name) + ' ' + l.min + ':' + l.pct + '%'; }).join(' · '));
       SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
     }
@@ -2467,11 +2468,16 @@
     var c = last.cust ? SM.find('customers', last.cust) : null;
     if (window.__X3REDEEM && c && window.__X3REDEEM.cust === c.id) {
       var rd = window.__X3REDEEM; window.__X3REDEEM = null;
-      c.points = Math.max(0, (c.points || 0) - rd.pts);
-      c.ledger = c.ledger || []; c.ledger.push({ ts: last.ts, type: 'points', amt: -rd.val, ref: last.no });
-      SM.audit('points_redeem', L(c.name) + ' · ' + num(rd.pts) + ' ' + A('نقطة', 'points') + ' · ' + SM.moneyTxt(rd.val));
-      try { x3origSave.call(SM); } catch (e) {}
-      toast(A('اتخصمت ' + num(rd.pts) + ' نقطة', num(rd.pts) + ' points used'), 'ok');
+      /* only the discount that actually landed on the invoice is paid for in points */
+      var usedVal = SM.r2(Math.min(rd.val, +(last.cd || 0)));
+      var ptsUsed = usedVal > 0 ? Math.min(rd.pts, Math.round(usedVal / ptValue())) : 0;
+      if (ptsUsed > 0) {
+        c.points = Math.max(0, (c.points || 0) - ptsUsed);
+        c.ledger = c.ledger || []; c.ledger.push({ ts: last.ts, type: 'points', amt: -usedVal, ref: last.no });
+        SM.audit('points_redeem', L(c.name) + ' · ' + num(ptsUsed) + ' ' + A('نقطة', 'points') + ' · ' + SM.moneyTxt(usedVal));
+        try { x3origSave.call(SM); } catch (e) {}
+        toast(A('اتخصمت ' + num(ptsUsed) + ' نقطة', num(ptsUsed) + ' points used'), 'ok');
+      }
     }
     if (c) {
       var want = levelFor(c.points || 0);
@@ -2531,6 +2537,16 @@
       toast(A('اتطبق خصم ' + L(lv.name) + ' ' + num(lv.pct) + '%', L(lv.name) + ' discount ' + num(lv.pct) + '% applied'), 'ok');
     }, 400);
   }
+  function syncLevels(silent) {
+    var d = DB(), changed = 0;
+    (d.customers || []).forEach(function (c) {
+      var want = levelFor(c.points || 0);
+      if ((c.level || '') !== want) { c.level = want; changed++; }
+    });
+    if (changed && !silent) { try { x3origSave.call(SM); } catch (e) {} }
+    return changed;
+  }
+  setTimeout(function () { try { syncLevels(false); } catch (e) {} }, 2600);
   var oldPos16 = V.pos.render;
   V.pos.render = function () {
     var h = oldPos16.apply(this, arguments);
@@ -2553,7 +2569,7 @@
   var oldSet16 = V.settings.render;
   V.settings.render = function () { return oldSet16.apply(this, arguments) + levelsCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 34, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 35, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

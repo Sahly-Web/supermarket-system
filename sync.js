@@ -271,6 +271,10 @@
       if (i < 0) { arr.push(r.data); touched[coll] = 1; }
       else {
         var cur = arr[i], ct = cur.updatedAt || cur.ts || 0, rt = r.data.updatedAt || r.data.ts || 0;
+        /* idea 84: two devices touched the same record -> the newest wins and the clash is logged */
+        if (rt !== ct) {
+          try { SS.noteConflict(db, coll, id, cur, r.data); } catch (e) {}
+        }
         if (rt > ct) { arr[i] = r.data; touched[coll] = 1; }
       }
       return;
@@ -283,6 +287,32 @@
     }
     if (SINGLE.indexOf(coll) >= 0 && r.data) { db[coll] = r.data; touched[coll] = 1; }
   }
+
+  /* ---------- conflict log (idea 84) ---------- */
+  /* Two devices edited the same record. The newest timestamp wins in apply();
+     here we keep a short readable trail of what clashed and which side won. */
+  SS.noteConflict = function (db, coll, id, localRow, remoteRow) {
+    if (!db || !localRow || !remoteRow) return null;
+    var a = JSON.stringify(localRow), b = JSON.stringify(remoteRow);
+    if (a === b) return null;
+    var lt = localRow.updatedAt || localRow.ts || 0, rt = remoteRow.updatedAt || remoteRow.ts || 0;
+    /* only a real clash matters: both sides edited inside the same half hour */
+    if (Math.abs(lt - rt) > 30 * 60 * 1000) return null;
+    var name = '';
+    try {
+      if (localRow.name) name = Array.isArray(localRow.name) ? (localRow.name[0] || '') : String(localRow.name);
+      else if (localRow.no) name = String(localRow.no);
+      else if (localRow.cust) name = String(localRow.cust);
+    } catch (e) {}
+    var entry = {
+      id: 'cf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      ts: Date.now(), coll: coll, rec: String(id), name: name,
+      localTs: lt, remoteTs: rt, winner: rt >= lt ? 'remote' : 'local'
+    };
+    (db.conflicts = db.conflicts || []).push(entry);
+    if (db.conflicts.length > 200) db.conflicts.splice(0, db.conflicts.length - 200);
+    return entry;
+  };
 
   /* ---------- lifecycle ---------- */
   SS.start = function (db) {

@@ -333,3 +333,82 @@
     if (k === 'eta') etaFile();
   });
 })();
+
+/* ================= app4 part 3: idea 161, prep items made of components ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 3: no __SMX3'); return; }
+  var SM = X.SM, V = X.V, esc = X.esc, num = X.num, L = X.L, toast = X.toast, rerender = X.rerender,
+      A = X3.A, DB = X3.DB, pname = X3.pname;
+  window.__SMX4V = 50;
+
+  function prod(id) { return (DB().products || []).filter(function (p) { return p.id === id; })[0]; }
+  function recipes() { return (DB().products || []).filter(function (p) { return p.recipe && p.recipe.length; }); }
+
+  /* a prep item never holds stock of its own: the sale takes the components instead */
+  var omove = SM.move;
+  SM.move = function (pid, l, qty, type, ref, note) {
+    var p = prod(pid);
+    if (p && p.recipe && p.recipe.length && (type === 'sale' || type === 'return') && qty) {
+      var sign = qty < 0 ? -1 : 1;
+      p.recipe.forEach(function (c) {
+        omove(c.pid, l, SM.r3(sign * Math.abs(qty) * (c.qty || 0)), type, ref, (note ? note + ' · ' : '') + A('مكون', 'component'));
+      });
+      if (p.keepStock) omove(pid, l, qty, type, ref, note);
+      return;
+    }
+    return omove.apply(SM, arguments);
+  };
+
+  function prepCard() {
+    var d = DB(), ps = (d.products || []).filter(function (p) { return p.active !== false; });
+    var opts = ps.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(pname(p)) + '</option>'; }).join('');
+    var list = recipes().map(function (p) {
+      var comps = p.recipe.map(function (c, i) {
+        var cp = prod(c.pid);
+        return '<span class="bdg" style="margin-inline-start:4px">' + esc(cp ? pname(cp) : c.pid) + ' × ' + num(c.qty) +
+          ' <a href="#" data-x3prep="del" data-pid="' + esc(p.id) + '" data-i="' + i + '" style="text-decoration:none">×</a></span>';
+      }).join('');
+      return '<tr><td>' + esc(pname(p)) + '</td><td>' + comps + '</td></tr>';
+    }).join('');
+    return '<div class="card"><div class="cardhead"><h3>' + A('أصناف التحضير', 'Prep items') + '</h3>' +
+      '<span class="bdg">' + num(recipes().length) + '</span></div>' +
+      '<p class="hint">' + A('صنف بيتعمل من مكونات (زي ساندويتش أو علبة مشكل). البيع بيخصم من المكونات، مش من الصنف نفسه.',
+        'An item built from components: selling it deducts the components, not the item.') + '</p>' +
+      '<div class="inrow"><label>' + A('الصنف', 'Item') + '<select class="inp" id="x3prepItem">' + opts + '</select></label>' +
+      '<label>' + A('المكون', 'Component') + '<select class="inp" id="x3prepComp">' + opts + '</select></label>' +
+      '<label>' + A('الكمية', 'Qty') + '<input class="inp" id="x3prepQty" type="number" step="0.001" value="1" style="width:90px"></label>' +
+      '<button class="btn pri" data-x3prep="add">' + A('أضف مكون', 'Add component') + '</button></div>' +
+      (list ? '<table class="tb" style="width:100%;margin-top:8px"><thead><tr><th>' + A('الصنف', 'Item') + '</th><th>' + A('المكونات', 'Components') + '</th></tr></thead><tbody>' + list + '</tbody></table>'
+        : '<p class="hint">' + A('مفيش أصناف تحضير لسه.', 'No prep items yet.') + '</p>') +
+      '</div>';
+  }
+  var op = V.products.render;
+  V.products.render = function () { return op.apply(this, arguments) + prepCard(); };
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3prep]') : null; if (!b) return;
+    var k = b.getAttribute('data-x3prep');
+    e.preventDefault();
+    if (k === 'add') {
+      var pi = document.getElementById('x3prepItem'), ci = document.getElementById('x3prepComp'), qi = document.getElementById('x3prepQty');
+      if (!pi || !ci) return;
+      var p = prod(pi.value), c = prod(ci.value), q = +((qi && qi.value) || 0);
+      if (!p || !c) return;
+      if (p.id === c.id) { toast(A('الصنف ما ينفعش يكون مكون نفسه', 'An item cannot be its own component'), 'warn'); return; }
+      if (!(q > 0)) { toast(A('اكتب كمية أكبر من صفر', 'Enter a quantity above zero'), 'warn'); return; }
+      p.recipe = p.recipe || [];
+      var had = p.recipe.filter(function (x) { return x.pid === c.id; })[0];
+      if (had) had.qty = SM.r3(had.qty + q); else p.recipe.push({ pid: c.id, qty: q });
+      SM.save(); toast(A('المكون اتضاف', 'Component added'), 'ok'); rerender();
+    }
+    if (k === 'del') {
+      var pid = b.getAttribute('data-pid'), i = +b.getAttribute('data-i');
+      var pp = prod(pid); if (!pp || !pp.recipe) return;
+      pp.recipe.splice(i, 1);
+      if (!pp.recipe.length) delete pp.recipe;
+      SM.save(); toast(A('اتشال', 'Removed'), 'ok'); rerender();
+    }
+  });
+})();

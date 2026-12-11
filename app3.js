@@ -2109,6 +2109,11 @@
     if (act === 'resadd') { resAdd(); e.preventDefault(); return; }
     if (act === 'resdone') { resSet(id, 'sold'); e.preventDefault(); return; }
     if (act === 'rescancel') { resSet(id, 'canceled'); e.preventDefault(); return; }
+    if (act === 'rdsave') {
+      var rs = document.getElementById('rd_step');
+      DB().settings.roundTo = rs ? (+rs.value || 0) : 0;
+      SM.save(); toast(t('saved'), 'ok'); rerender(); e.preventDefault(); return;
+    }
     if (act === 'uisave') {
       var f = document.getElementById('ui_font'), dk = document.getElementById('ui_dark');
       DB().settings.uiFont = f ? f.value : 'md'; DB().settings.dark = dk ? dk.value === '1' : false;
@@ -2144,7 +2149,78 @@
   setTimeout(logLogin, 1500);
   setTimeout(bkSaveDaily, 2500);
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 29, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 77: round the invoice total + log the difference ================= */
+  function roundStep() {
+    var s = DB().settings, v = +s.roundTo;
+    if (!(v > 0)) return 0;
+    return (v === 0.25 || v === 0.5 || v === 1) ? v : 1;
+  }
+  var origBS = SM.buildSale;
+  SM.buildSale = function () {
+    var s = origBS.apply(this, arguments);
+    try {
+      var step = roundStep();
+      if (step > 0 && s && isFinite(s.total) && s.total > 0 && s.round == null) {
+        var r = Math.round(s.total / step) * step, diff = SM.r2(r - s.total);
+        if (Math.abs(diff) >= 0.005) { s.round = diff; s.raw = s.total; s.total = SM.r2(r); }
+      }
+    } catch (e) {}
+    return s;
+  };
+  function roundCard() {
+    var s = DB().settings, cur = roundStep();
+    return '<div class="card"><div class="cardhead"><h3>' + A('تقريب إجمالي الفاتورة', 'Round the invoice total') + '</h3>' + badge(cur ? A('لأقرب ' + num(cur) + ' ج.م', 'to nearest ' + num(cur)) : A('مقفول', 'Off'), cur ? 'ok' : '') + '</div>' +
+      '<p class="hint">' + A('لو شغال، إجمالي كل فاتورة يتقرّب لأقرب جنيه، والفرق بيتسجل ويتجمع في تقرير لوحده عشان يبان في حساب الدرج.', 'When on, every invoice total is rounded to the nearest pound; the difference is stored and totalled in its own report so the drawer still balances.') + '</p>' +
+      '<div class="inrow"><label class="fld"><span>' + A('التقريب', 'Rounding') + '</span><select id="rd_step">' +
+      [[0, A('مقفول', 'Off')], [1, A('لأقرب جنيه', 'Nearest pound')], [0.5, A('لأقرب ٥٠ قرش', 'Nearest 50 piasters')], [0.25, A('لأقرب ٢٥ قرش', 'Nearest 25 piasters')]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('') + '</select></label><button class="btn pri" data-x3="rdsave">' + t('save') + '</button></div></div>';
+  }
+  function roundReport() {
+    var d = DB(), step = roundStep(), rows = [], up = 0, dn = 0, n = 0;
+    d.sales.forEach(function (s) {
+      if (s.status !== 'done' || s.round == null || !s.round) return;
+      n++; if (s.round > 0) up = SM.r2(up + s.round); else dn = SM.r2(dn + s.round);
+    });
+    var net = SM.r2(up + dn);
+    return '<div class="card"><div class="cardhead"><h3>' + A('فروق تقريب الفواتير', 'Invoice rounding') + '</h3>' + badge(step ? A('شغال', 'On') : A('مقفول', 'Off'), step ? 'ok' : '') + '</div>' +
+      '<p class="hint">' + A('كل فرق بين الإجمالي الحقيقي والإجمالي المقرّب، مجموع على كل الفواتير. الزيادة العميل دفعها، والنقص خصمناه.', 'Every difference between the real total and the rounded one, summed over all invoices. Up means the customer paid a little more, down means it was waived.') + '</p>' +
+      '<div class="kpis">' + kpi(A('فواتير مقرّبة', 'Rounded invoices'), num(n)) + kpi(A('زيادة محصلة', 'Collected up'), money(up)) + kpi(A('نقص متسامح', 'Waived down'), money(Math.abs(dn))) + kpi(A('الصافي', 'Net'), money(net), '', net >= 0 ? 'pos' : 'neg') + '</div></div>';
+  }
+  var oldSet13 = V.settings.render;
+  V.settings.render = function () { return oldSet13.apply(this, arguments) + roundCard(); };
+  var oldRep13 = V.reports.render;
+  V.reports.render = function () { return oldRep13.apply(this, arguments) + roundReport(); };
+
+  /* ================= base-app hardening: unique ids + demo branches ================= */
+  var origId = SM.id;
+  SM.id = function (pfx, key) {
+    var id = origId.apply(this, arguments), d = DB(), tries = 0;
+    function used(x) {
+      if (!x) return false;
+      if ((d.settings.branches || []).some(function (b) { return b.id === x; })) return true;
+      var cols = ['products', 'sales', 'pos', 'returns', 'customers', 'suppliers', 'expenses', 'parked', 'credits', 'shifts', 'moves', 'stocktakes', 'waste', 'reserves'];
+      for (var i = 0; i < cols.length; i++) {
+        var a = d[cols[i]];
+        if (a && a.length) for (var j = 0; j < a.length; j++) if (a[j] && a[j].id === x) return true;
+      }
+      return false;
+    }
+    while (used(id) && tries < 60) { id = origId(pfx, key); tries++; }
+    return id;
+  };
+  (function demoBranches() {
+    var d = DB();
+    if (!d || !d.settings || d.settings.demoMode !== true) return;
+    d.settings.branches = d.settings.branches || [];
+    if (d.settings.branches.length) return;
+    d.settings.branches.push({ id: 'br1', name: ['فرع الدقي', 'Dokki'] }, { id: 'br2', name: ['فرع الهرم', 'Haram'] });
+    d.seq = d.seq || {}; d.seq.br = Math.max(d.seq.br || 0, 2);
+    try { SM.save(); } catch (e) {}
+  })();
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 30, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

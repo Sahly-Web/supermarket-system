@@ -435,6 +435,12 @@
     var gapMin = last ? Math.round((now - last) / 60000) : 0;
     var quietFor = last ? gapMin : Math.round((now - Math.max(t0, (sh.ts || t0))) / 60000);
     if (quietFor < 90) return '';
+    /* only inside the shop's own opening window, so it never cries wolf overnight */
+    var oT = String((d.settings || {}).openTime || '08:00');
+    var oh = parseInt(oT.split(':')[0], 10), om = parseInt(oT.split(':')[1] || '0', 10);
+    if (!isFinite(oh)) oh = 8;
+    var nowD = new Date(), sinceOpen = (nowD.getHours() * 60 + nowD.getMinutes() - (oh * 60 + (isFinite(om) ? om : 0)) + 1440) % 1440;
+    if (sinceOpen > 600) return '';
     /* what a normal day looks like by this hour, from the last 7 days */
     var nowH = new Date().getHours(), sum = 0, days = 0;
     for (var i = 1; i <= 7; i++) {
@@ -529,4 +535,64 @@
       SM.save(); toast(A('اتشال', 'Removed'), 'ok'); rerender();
     }
   });
+})();
+
+/* ================= app4 part 5: demo data repair + believable examples (ver 52) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 5: no __SMX3'); return; }
+  var SM = X.SM, A = X3.A, DB = X3.DB;
+  window.__SMX4V = 52;
+
+  /* older seed rows stored a zero line amount and a zero total; repair them in place */
+  function repairSales() {
+    var d = DB(), touched = 0;
+    (d.sales || []).forEach(function (s) {
+      var sum = 0, fixed = false;
+      (s.lines || []).forEach(function (l) {
+        var v = +l.amt || +l.net || 0;
+        if (!v && l.qty && l.price) { v = SM.r2(l.qty * l.price); l.amt = v; if (!l.net) l.net = v; fixed = true; }
+        sum += v;
+      });
+      if (!s.total && sum > 0) { s.sub = SM.r2(sum); s.total = SM.r2(sum + (+s.tax || 0)); fixed = true; }
+      if (fixed) touched++;
+    });
+    if (touched) SM.save();
+    return touched;
+  }
+
+  /* one believable example of each new feature, demo mode only, never twice */
+  function seedExamples() {
+    var d = DB(), sh = d.settings || {};
+    if (!sh.demoMode) return;
+    if (sh.x3examples) return;
+    var changed = false;
+    var has = function (nm) { return (d.products || []).filter(function (p) { return p.name && p.name[0] === nm; })[0]; };
+    var bread = has('عيش بلدي 5 أرغفة'), cheese = has('جبنة بيضاء 500 جم'), nuts = has('مكسرات مشكلة 250 جم');
+    var sand = has('ساندويتش جبنة');
+    if (!sand && bread && cheese) {
+      sand = {
+        id: 'pdl1', code: '6221000990011', name: ['ساندويتش جبنة', 'Cheese sandwich'], cat: 'bakery', unit: 'pc',
+        cost: 6.5, price: 15, tax: false, min: 5, minF: 2, minR: 3, sup: cheese.sup || '', active: true, exp: '',
+        recipe: [{ pid: bread.id, qty: 1 }, { pid: cheese.id, qty: 0.05 }]
+      };
+      d.products.push(sand);
+      d.stock[sand.id] = { floor: 0, room: 0 };
+      changed = true;
+    }
+    if (nuts && !(nuts.season && nuts.season.length)) {
+      nuts.season = [{ from: '2027-02-01', to: '2027-03-20', price: 125, label: 'رمضان' }];
+      changed = true;
+    }
+    sh.x3examples = 1;
+    SM.save();
+    return changed;
+  }
+
+  setTimeout(function () {
+    try { repairSales(); } catch (e) {}
+    try { seedExamples(); } catch (e) {}
+    try { X.rerender(); } catch (e) {}
+  }, 900);
 })();

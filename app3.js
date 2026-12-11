@@ -2255,9 +2255,9 @@
     var st = document.createElement('style');
     st.textContent = 'body.x3priv .kpi{filter:blur(7px)}' +
       'body.x3priv [data-cost]{display:none!important}' +
-      '#x3bar{position:fixed;bottom:14px;left:14px;z-index:70;display:flex;flex-direction:column;gap:6px}' +
-      '#x3bar .btn{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.16)}' +
-      'html.x3dark #x3bar .btn{background:#16232f;color:#e9eff7;border-color:#25384a}' +
+      '.x3grp{display:inline-flex;gap:2px;margin:0 4px;align-items:center}' +
+      '.x3grp .btn{padding:4px 8px}' +
+      'body.x3priv #x3priv{background:#ffe9a8;border-color:#e2b93b}' +
       '#x3lock{position:fixed;inset:0;z-index:9999;background:rgba(10,20,30,.97);display:flex;align-items:center;justify-content:center}' +
       '#x3lock .lk{background:#fff;border-radius:14px;padding:22px;width:min(360px,90vw);text-align:center}' +
       'html.x3dark #x3lock .lk{background:#16232f;color:#e9eff7}';
@@ -2299,12 +2299,19 @@
     setTimeout(function () { var i = document.getElementById('x3pin'); if (i) i.focus(); }, 80);
   }
   function quickBar() {
-    if (document.getElementById('x3bar')) return;
-    var d = document.createElement('div'); d.id = 'x3bar';
-    d.innerHTML = '<button class="btn ghost sm" id="x3priv" data-x3="priv">' + SVG_EYE + A('وضع العميل', 'Customer mode') + '</button>' +
-      '<button class="btn ghost sm" id="x3lockbtn" data-x3="lock">' + SVG_LOCK + A('قفل الشاشة', 'Lock screen') + '</button>';
-    document.body.appendChild(d);
+    if (document.getElementById('x3priv')) return;
+    var bar = document.querySelector('.appbar');
+    if (!bar) return;
+    var wrap = document.createElement('span'); wrap.className = 'x3grp';
+    wrap.innerHTML = '<button type="button" class="btn ghost sm" id="x3priv" data-x3="priv" title="' + A('وضع العميل: يخفي التكلفة والأرباح', 'Customer mode: hides cost and profit') + '">' + SVG_EYE + '<span class="hide-s">' + A('وضع العميل', 'Customer mode') + '</span></button>' +
+      '<button type="button" class="btn ghost sm" id="x3lockbtn" data-x3="lock" title="' + A('قفل الشاشة', 'Lock screen') + '">' + SVG_LOCK + '<span class="hide-s">' + A('قفل', 'Lock') + '</span></button>';
+    var anchor = document.getElementById('syncChip');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+    else bar.appendChild(wrap);
+    if (privOn()) document.body.classList.add('x3priv');
   }
+  var oldShow15 = X.show;
+  X.show = function () { var r = oldShow15.apply(this, arguments); quickBar(); return r; };
 
   /* ================= 144: discount codes ================= */
   function coupons() { var st = DB().settings; st.coupons = st.coupons || []; return st.coupons; }
@@ -2374,7 +2381,7 @@
   var oldSet14 = V.settings.render;
   V.settings.render = function () { return oldSet14.apply(this, arguments) + couponCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 32, tabs: TABS.map(function (x) { return x[0]; }) };
+  window.__SMX_EXT = { build: '2026-12-11', ver: 33, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();

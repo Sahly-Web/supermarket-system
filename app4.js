@@ -1079,7 +1079,10 @@
     if (!st) { st = doc.createElement('style'); st.id = 'x3prnStyle'; doc.head.appendChild(st); }
     var base = p.fmt === 't58' ? 10 : (p.fmt === 't80' ? 11 : 12);
     st.textContent = '#printRoot #pfDoc{font-size:' + (base * scale() / 100).toFixed(2) + 'px}' +
-      '#printRoot[data-k=t58] .doc .dhead .sm{font-size:9px}#printRoot[data-k=t58] .doc .dtot .r{font-size:9.5px}';
+      '#printRoot[data-k=t58] .doc .dhead .sm{font-size:9px}#printRoot[data-k=t58] .doc .dtot .r{font-size:9.5px}' +
+      /* labels: keep the barcode and the price inside the die-cut, no inline-svg baseline gap */
+      '#printRoot #pfDoc .lbl .bcsvg{display:block;flex:0 0 auto}#printRoot #pfDoc .lbl>*{min-height:0}' +
+      '#printRoot #pfDoc .lbl .lp,#printRoot #pfDoc .lbl .lc{flex:0 0 auto}';
     /* switch to the profile's format once per preview */
     if (root.getAttribute('data-x3pr') === p.k + ':' + p.fmt) return;
     var btn = root.querySelector('[data-pf="' + p.fmt + '"]');
@@ -1099,4 +1102,126 @@
 
   setTimeout(placeCard, 3200);
   setTimeout(placeCard, 6000);
+})();
+
+/* ================= app4 part 13: idea 37 — phone notifications, prepared and switched off (ver 59) ================= */
+(function () {
+  'use strict';
+  var X = window.__SMX, X3 = window.__SMX3;
+  if (!X || !X3) { if (window.console) console.warn('app4.js part 13: no __SMX3'); return; }
+  var SM = X.SM, A = X3.A, DB = X3.DB;
+  window.__SMX4V = 59;
+  var doc = document;
+
+  function cfg() {
+    var d = DB();
+    d.settings.notify = d.settings.notify || { on: false, lowStock: true, expiry: true, dayEnd: false, permissionAsked: false };
+    return d.settings.notify;
+  }
+  function perm() { try { return (window.Notification && window.Notification.permission) || 'unsupported'; } catch (e) { return 'unsupported'; } }
+  function permAr() {
+    var p = perm();
+    return p === 'granted' ? A('الإذن ممنوح', 'Permission granted')
+      : p === 'denied' ? A('الإذن مرفوض من المتصفح', 'Blocked by the browser')
+      : p === 'unsupported' ? A('المتصفح ده مش بيدعم التنبيهات', 'This browser has no notifications')
+      : A('الإذن لسه ماتطلبش', 'Permission not asked yet');
+  }
+
+  /* the alert path: everything goes through here, and it stays silent while the switch is off */
+  function notify(title, body, tag) {
+    var c = cfg();
+    if (!c.on) return false;
+    if (perm() !== 'granted') return false;
+    try {
+      var n = new Notification(title, { body: body, tag: tag || 'smx', dir: 'rtl', lang: 'ar', icon: 'icon-192.png' });
+      n.onclick = function () { try { window.focus(); n.close(); } catch (e) {} };
+      return true;
+    } catch (e) { return false; }
+  }
+  window.__SMX_NOTIFY = notify;
+
+  /* what would be worth a phone alert: low stock and items about to expire */
+  function checkNow(silent) {
+    var d = DB(), out = [];
+    (d.products || []).forEach(function (p) {
+      if (!p.active) return;
+      var q = SM.stockTotal(p.id), min = +p.min || 0;
+      if (min > 0 && q <= min) out.push(A('ناقص: ', 'Low: ') + X.L(p.name) + ' — ' + X.num(q));
+    });
+    var soon = (SM.expiringSoon ? SM.expiringSoon(7) : []) || [];
+    soon.slice(0, 3).forEach(function (b) { out.push(A('قرب ينتهي: ', 'Expiring: ') + X.L((SM.prod(b.pid) || {}).name || ['', '']) + ' — ' + X.num(b.qty)); });
+    if (!silent && out.length) notify(A('سهلي ماركت', 'Sahly Market'), out.slice(0, 3).join(' · '), 'lowstock');
+    return out;
+  }
+
+  function cardHTML() {
+    var c = cfg(), p = perm();
+    return '<div class="card" id="x3ntfcard"><h3>' + A('تنبيهات على الموبايل', 'Phone notifications') + '</h3>' +
+      '<label class="chk full"><input type="checkbox" id="x3ntfOn"' + (c.on ? ' checked' : '') + '> ' + A('شغّل التنبيهات على الموبايل', 'Turn on phone notifications') + '</label>' +
+      '<p class="hint">' + A('التنبيهات متوقفة افتراضيًا. لما تشغّلها، المتصفح هيطلب إذن من موبايلك، ولو رفضت مش هيوصلك حاجة. بنبعتلك تنبيه لما صنف يقرّب يخلص أو لما صلاحية صنف تقرب.', 'Notifications are off by default. When you turn them on, the browser asks your phone for permission; if you refuse, nothing is sent. You get an alert when an item runs low or nears its expiry date.') + '</p>' +
+      '<div class="kvs"><div><span>' + A('حالة الإذن', 'Permission') + '</span><b id="x3ntfPerm">' + permAr() + '</b></div>' +
+      '<div><span>' + A('الحالة', 'State') + '</span><b id="x3ntfState">' + (c.on ? A('شغالة', 'On') : A('متوقفة', 'Off')) + '</b></div></div>' +
+      '<div class="rowbtns" style="display:flex;gap:8px;margin-top:8px">' +
+      '<button type="button" class="btn ghost sm" data-x3n="ask">' + A('اطلب إذن التنبيهات', 'Ask for permission') + '</button>' +
+      '<button type="button" class="btn ghost sm" data-x3n="test">' + A('جرّب تنبيه', 'Test an alert') + '</button>' +
+      '<button type="button" class="btn ghost sm" data-x3n="list">' + A('إيه اللي هيتبعت دلوقتي', 'What would be sent now') + '</button>' +
+      '</div>' +
+      '<p class="hint" id="x3ntfMsg" style="margin-top:8px"></p></div>';
+  }
+
+  function place() {
+    if (doc.getElementById('x3ntfcard')) return;
+    var scope = doc.querySelector('[data-view="settings"]');
+    if (!scope) return;
+    var prn = doc.getElementById('x3prncard');
+    var host = prn ? prn : scope.querySelector('.card');
+    if (!host || !host.parentNode) return;
+    var t = doc.createElement('div');
+    t.innerHTML = cardHTML();
+    host.parentNode.insertBefore(t.firstChild, host.nextSibling);
+  }
+
+  function msg(s) { var el = doc.getElementById('x3ntfMsg'); if (el) el.textContent = s; }
+
+  doc.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-x3n]') : null; if (!b) return;
+    var k = b.getAttribute('data-x3n'), c = cfg();
+    if (k === 'ask') {
+      c.permissionAsked = true; try { SM.save(); } catch (er) {}
+      if (!window.Notification) { msg(A('المتصفح ده مش بيدعم التنبيهات. افتح سهلي ماركت من متصفح الموبايل (كروم أو سفاري).', 'This browser has no notifications. Open the app from your phone browser.')); return; }
+      try {
+        window.Notification.requestPermission().then(function (r) {
+          var el = doc.getElementById('x3ntfPerm'); if (el) el.textContent = permAr();
+          msg(r === 'granted' ? A('تمام، الإذن اتاخد. شغّل المفتاح فوق عشان التنبيهات تبدأ.', 'Permission granted. Turn the switch on to start.')
+            : r === 'denied' ? A('الإذن اترفض. لازم تسمح بالتنبيهات من إعدادات المتصفح للموقع ده.', 'Permission refused. Allow notifications for this site in your browser settings.')
+            : A('لسه محتاج موافقتك على إذن التنبيهات.', 'Still needs your permission.'));
+        });
+      } catch (er) { msg(A('مش قادر أطلب الإذن من الشاشة دي.', 'Could not ask for permission here.')); }
+    }
+    if (k === 'test') {
+      if (!c.on) { msg(A('المفتاح متوقف. شغّل التنبيهات الأول وبعدين جرّب.', 'The switch is off. Turn notifications on first.')); return; }
+      var ok = notify(A('سهلي ماركت', 'Sahly Market'), A('دي تجربة تنبيه — كده هيوصلك لما صنف يخلص.', 'Test alert — this is how a low-stock alert looks.'));
+      msg(ok ? A('اتبعت تنبيه تجريبي.', 'Test alert sent.') : A('الإذن لسه مش ممنوح، فالتنبيه ماتبعتش.', 'Permission is not granted, so nothing was sent.'));
+    }
+    if (k === 'list') {
+      var l = checkNow(true);
+      msg(l.length ? l.slice(0, 6).join(' · ') : A('مفيش حاجة تستاهل تنبيه دلوقتي.', 'Nothing worth alerting right now.'));
+    }
+  }, true);
+
+  doc.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || t.id !== 'x3ntfOn') return;
+    var c = cfg(); c.on = !!t.checked;
+    if (c.on && perm() === 'default') { c.permissionAsked = true; try { window.Notification && window.Notification.requestPermission().then(function () { var el = doc.getElementById('x3ntfPerm'); if (el) el.textContent = permAr(); }); } catch (er) {} }
+    try { SM.save(); } catch (er) {}
+    var st = doc.getElementById('x3ntfState'); if (st) st.textContent = c.on ? A('شغالة', 'On') : A('متوقفة', 'Off');
+    X.toast(c.on ? A('التنبيهات اتشغلت', 'Notifications on') : A('التنبيهات اتوقفت', 'Notifications off'), c.on ? 'ok' : 'warn');
+  }, true);
+
+  var obs = new MutationObserver(function () {
+    try { if (doc.body && doc.body.getAttribute('data-view') === 'settings') place(); } catch (e) {}
+  });
+  obs.observe(doc.body, { childList: true, subtree: true });
+  setTimeout(place, 3400);
 })();

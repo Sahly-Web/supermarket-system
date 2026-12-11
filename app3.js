@@ -2701,7 +2701,81 @@
   var oldProd17 = V.products.render;
   V.products.render = function () { return oldProd17.apply(this, arguments) + importCard(); };
 
-  window.__SMX_EXT = { build: '2026-12-11', ver: 37, tabs: TABS.map(function (x) { return x[0]; }) };
+
+  /* ================= 117: quick weight buttons on the scale prompt ================= */
+  (function quickWeights() {
+    var seen = null;
+    function inject() {
+      var wk = document.getElementById('wk');
+      if (!wk || wk === seen) return;
+      seen = wk;
+      var host = wk.parentNode;
+      if (!host || document.getElementById('x3wq')) return;
+      var row = document.createElement('div');
+      row.id = 'x3wq'; row.className = 'rowbtns'; row.style.marginTop = '6px';
+      row.innerHTML = [0.25, 0.5, 1, 2, 5].map(function (w) {
+        return '<button type="button" class="btn ghost sm" data-wq="' + w + '">' + num(w) + ' ' + A('كجم', 'kg') + '</button>';
+      }).join('');
+      row.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-wq]'); if (!b) return;
+        var el = document.getElementById('wk'); if (!el) return;
+        el.value = b.getAttribute('data-wq');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.focus();
+      });
+      host.appendChild(row);
+    }
+    var mo = new MutationObserver(function () { inject(); });
+    mo.observe(document.body, { childList: true, subtree: true });
+    setTimeout(inject, 1200);
+  })();
+
+  /* ================= 160: VAT report ================= */
+  function vatCard() {
+    var d = DB(), vat = +d.settings.vat || 0, byM = {}, tot = { gross: 0, net: 0, tax: 0, n: 0 };
+    d.sales.forEach(function (sl) {
+      if (sl.status !== 'done') return;
+      var k = new Date(sl.ts).getFullYear() + '-' + String(new Date(sl.ts).getMonth() + 1).padStart(2, '0');
+      byM[k] = byM[k] || { gross: 0, tax: 0, n: 0 };
+      byM[k].gross = SM.r2(byM[k].gross + sl.total); byM[k].tax = SM.r2(byM[k].tax + (sl.tax || 0)); byM[k].n++;
+      tot.gross = SM.r2(tot.gross + sl.total); tot.tax = SM.r2(tot.tax + (sl.tax || 0)); tot.n++;
+    });
+    tot.net = SM.r2(tot.gross - tot.tax);
+    var months = Object.keys(byM).sort().reverse().slice(0, 12);
+    return '<div class="card"><div class="cardhead"><h3>' + A('تقرير ضريبة القيمة المضافة', 'VAT report') + '</h3>' + badge(num(vat) + '%', 'ok') + '</div>' +
+      '<p class="hint">' + A('الأسعار في السيستم شاملة الضريبة، فده بيطلّع الضريبة اللي جوه المبيعات شهر بشهر عشان تورّيها للمحاسب. مش محسوب ضريبة المشتريات.', 'Prices include VAT, so this pulls the VAT inside sales month by month for the accountant. Purchase VAT is not included.') + '</p>' +
+      '<div class="kpis">' + kpi(A('إجمالي المبيعات', 'Sales total'), money(tot.gross), num(tot.n) + ' ' + A('فاتورة', 'invoices')) +
+      kpi(A('منها ضريبة', 'VAT inside'), money(tot.tax), num(vat) + '%') + kpi(A('الصافي قبل الضريبة', 'Net before VAT'), money(tot.net)) + '</div>' +
+      table([{ h: A('الشهر', 'Month') }, { h: A('فواتير', 'Invoices'), c: 'n' }, { h: A('إجمالي', 'Gross'), c: 'n' }, { h: A('ضريبة', 'VAT'), c: 'n' }, { h: A('صافي', 'Net'), c: 'n' }],
+        months.map(function (k) { var m = byM[k]; return [k, num(m.n), money(m.gross), money(m.tax), money(SM.r2(m.gross - m.tax))]; }),
+        { empty: A('مفيش مبيعات', 'No sales yet') }) + '</div>';
+  }
+  /* ================= 152: owner summary on the dashboard ================= */
+  function ownerCard() {
+    var d = DB(), now = new Date(), s0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var today = { rev: 0, n: 0, cash: 0 }, yest = { rev: 0 };
+    var y0 = s0 - 86400e3;
+    d.sales.forEach(function (sl) {
+      if (sl.status !== 'done') return;
+      if (sl.ts >= s0) { today.rev = SM.r2(today.rev + sl.total); today.n++; today.cash = SM.r2(today.cash + (sl.pay && sl.pay.cash || 0)); }
+      else if (sl.ts >= y0) { yest.rev = SM.r2(yest.rev + sl.total); }
+    });
+    var low = d.products.filter(function (p) { return p.active !== false && SM.stock(p.id) <= (p.min || d.settings.lowDefault || 10); }).length;
+    var exp = (d.products || []).filter(function (p) { var t = p.exp ? new Date(p.exp + 'T23:59:59').getTime() : 0; return t && t - Date.now() < 14 * 86400e3 && t > Date.now() - 86400e3; }).length;
+    var delta = yest.rev > 0 ? Math.round((today.rev - yest.rev) / yest.rev * 100) : 0;
+    return '<div class="card"><div class="cardhead"><h3>' + A('ملخص المالك النهاردة', 'Owner summary today') + '</h3>' + badge(SM.dtF(Date.now()).split(' ')[0], '') + '</div>' +
+      '<div class="kpis">' + kpi(A('مبيعات النهاردة', 'Sales today'), money(today.rev), num(today.n) + ' ' + A('فاتورة', 'invoices'), 'pos') +
+      kpi(A('كاش في الدرج من المبيعات', 'Cash taken today'), money(today.cash)) +
+      kpi(A('مقارنة بأمس', 'vs yesterday'), (delta >= 0 ? '+' : '') + num(delta) + '%', money(yest.rev), delta >= 0 ? 'pos' : 'neg') +
+      kpi(A('أصناف تحت الحد', 'Items under minimum'), num(low), '', low ? 'warn' : '') +
+      kpi(A('قرب انتهاء الصلاحية', 'Expiring in 14 days'), num(exp), '', exp ? 'warn' : '') + '</div></div>';
+  }
+  var oldDash18 = V.dash.render;
+  V.dash.render = function () { return ownerCard() + oldDash18.apply(this, arguments); };
+  var oldRep18 = V.reports.render;
+  V.reports.render = function () { return oldRep18.apply(this, arguments) + vatCard(); };
+
+  window.__SMX_EXT = { build: '2026-12-11', ver: 38, tabs: TABS.map(function (x) { return x[0]; }) };
   /* the first paint happened before this file loaded, so re-render the current view once */
   try { if (X.view) X.show(X.view); } catch (e) {}
 })();
